@@ -1425,7 +1425,7 @@ function renderUpload() {
   let main;
   if (st === 'ready') main = UP.busy ? '' : `<label class="drop" for="file-in" id="drop">${ICON.upload}<b>Choose a PDF or photo, or drop it here</b><span>Invoice or receipt · PDF, JPG, PNG or WebP · first 3 pages</span></label>`;
   else if (st === 'checking') main = '<p class="note">Connecting to Claude…</p>';
-  else main = `<p class="note">Live reading is not available in this view. It works when this page is opened in Claude while signed in: Claude asks your permission once and uses your own Claude account. Everything else in the demo works without it: try the sample invoices on the Review tab and “Simulate new email”.</p>`;
+  else main = `<p class="note">Live reading is switched off in this shared demo. In the real system every invoice from the mailbox is read this way. To see the results, open the sample invoices on the Review tab or press “Simulate new email”.</p>`;
   const prog = UP.steps ? `<ol class="prog">${UP.steps.map(s => `<li class="${s.s}">${s.s === 'done' ? '✓' : s.s === 'fail' ? '✕' : s.s === 'now' ? '…' : '○'} ${esc(s.l)}</li>`).join('')}</ol>` : '';
   const msg = UP.msg ? `<p class="note ${UP.msg.err ? 'err' : ''}">${esc(UP.msg.text)}</p>` : '';
   $('#upl-box').innerHTML = `<h3 id="upl-title">Read your own invoice</h3>
