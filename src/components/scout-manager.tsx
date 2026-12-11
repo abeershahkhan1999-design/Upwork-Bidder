@@ -58,10 +58,10 @@ export function ScoutManager({ searches, status }: { searches: ScoutSearchRow[];
     <div className="card elev-sm" style={{ padding: "var(--space-5)", gap: "var(--space-4)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
         <div>
-          <div className="card-kicker">Qualix Scout settings · admins &amp; leads</div>
+          <div className="card-kicker">Qualix Bid settings · admins &amp; leads</div>
           <div style={{ fontSize: 14, marginTop: 4 }}>
             {!status.serviceKey ? (
-              <span style={{ color: "#f3d39a" }}>Set SUPABASE_SERVICE_ROLE_KEY on the server to enable Qualix Scout.</span>
+              <span style={{ color: "#f3d39a" }}>Set SUPABASE_SERVICE_ROLE_KEY on the server to enable Qualix Bid.</span>
             ) : !status.configured ? (
               <span style={{ color: "#f3d39a" }}>Set UPWORK_CLIENT_ID, UPWORK_CLIENT_SECRET and UPWORK_REDIRECT_URI to connect Upwork.</span>
             ) : status.connectedAt ? (
@@ -81,7 +81,7 @@ export function ScoutManager({ searches, status }: { searches: ScoutSearchRow[];
                 className="btn btn-ghost btn-sm"
                 disabled={pending}
                 onClick={() => {
-                  if (confirm("Disconnect Upwork? Qualix Scout stops until someone reconnects.")) act(disconnectUpwork);
+                  if (confirm("Disconnect Upwork? Qualix Bid stops until someone reconnects.")) act(disconnectUpwork);
                 }}
               >
                 Disconnect

@@ -21,11 +21,11 @@ export function Header({
   const tabs: { href: string; label: string }[] =
     profile.role === "bidder"
       ? [
-          { href: "/scout", label: "Qualix Scout" },
+          { href: "/scout", label: "Qualix Bid" },
           { href: "/bidder", label: "My proposals" },
         ]
       : [
-          { href: "/scout", label: "Qualix Scout" },
+          { href: "/scout", label: "Qualix Bid" },
           { href: "/dashboard", label: "Dashboard" },
           { href: "/bidder", label: "Bidders" },
           { href: "/review", label: "Review queue" },

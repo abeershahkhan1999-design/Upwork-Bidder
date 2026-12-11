@@ -70,7 +70,7 @@ region near the team, e.g. Mumbai or Singapore, and save the DB password):
 4. Copy the final address back into Supabase step 4 and into `APP_URL`, then
    redeploy.
 
-The Upwork and Teams settings can wait: Qualix Scout shows what's missing
+The Upwork and Teams settings can wait: Qualix Bid shows what's missing
 on its own page.
 
 ## Structure
@@ -90,11 +90,11 @@ on its own page.
   dashboard, review queue, bidder profile, plus the log/edit proposal,
   targets, and connects-reconciliation dialogs as client components under
   `src/components/`.
-- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`, `src/app/api/upwork/*` — Qualix Scout (OAuth, job search, 5-minute poller).
+- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`, `src/app/api/upwork/*` — Qualix Bid (OAuth, job search, 5-minute poller).
 - `src/app/api/export/route.ts` — CSV export (`?scope=all|month`), BOM-prefixed
   for Excel.
 
-## Qualix Scout (`/scout`)
+## Qualix Bid (`/scout`)
 
 A live feed of new Upwork jobs that match the team's saved searches. A timer
 calls `/api/scout/poll` every 5 minutes; the poller runs each active saved

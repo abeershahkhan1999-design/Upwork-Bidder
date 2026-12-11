@@ -39,7 +39,7 @@ async function upsertJobs(admin: Admin, found: { job: ScoutJobInsert; searchIds:
 
   const fresh = rows.filter((r) => !existingMap.has(r.upwork_id));
   // Off-portal alerts (Teams, …). Never let a chat outage fail the import.
-  await notifyNewJobs(fresh).catch((e) => console.error("Qualix Scout alert failed", e));
+  await notifyNewJobs(fresh).catch((e) => console.error("Qualix Bid alert failed", e));
   return fresh.length;
 }
 

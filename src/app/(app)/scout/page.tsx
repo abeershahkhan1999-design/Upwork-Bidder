@@ -6,13 +6,13 @@ import { ScoutFeed } from "@/components/scout-feed";
 import { ScoutManager, type UpworkStatus } from "@/components/scout-manager";
 import type { ScoutJobRow, ScoutRunRow, ScoutSearchRow } from "@/lib/database.types";
 
-export const metadata: Metadata = { title: "Qualix Scout · Qualix Bid Tracker" };
+export const metadata: Metadata = { title: "Qualix Bid · Qualix Bid Tracker" };
 
 // "Check now" runs a full poll inside a Server Action on this page.
 export const maxDuration = 60;
 
 const BANNERS: Record<string, { text: string; ok: boolean }> = {
-  connected: { text: "Upwork connected. Qualix Scout will pick up new jobs on its next check.", ok: true },
+  connected: { text: "Upwork connected. Qualix Bid will pick up new jobs on its next check.", ok: true },
   error: { text: "Upwork didn’t accept the connection. Check the client ID, secret and callback URL, then try again.", ok: false },
   "bad-state": { text: "The Upwork sign-in expired or came from another tab. Try connecting again.", ok: false },
   "not-configured": { text: "Upwork API keys aren’t set on the server yet (see README → Upwork Scout).", ok: false },
@@ -72,7 +72,7 @@ export default async function ScoutPage({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
       <div>
-        <div className="card-kicker">Qualix Scout</div>
+        <div className="card-kicker">Qualix Bid</div>
         <h1 style={{ fontSize: 32, marginTop: 4 }}>Fresh jobs, as they’re posted</h1>
         <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 14 }}>
           Checks Upwork every 5 minutes against the team’s saved searches. New matches appear here instantly. No
