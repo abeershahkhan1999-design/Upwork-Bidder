@@ -73,23 +73,13 @@ export default async function ScoutPage({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
-      <div>
-        <div className="card-kicker">Job feed · Maaz Ali’s Upwork account</div>
-        <h1 style={{ fontSize: 32, marginTop: 4 }}>Fresh Upwork jobs</h1>
-        <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 14 }}>
-          New jobs are pushed here every hour and show up instantly. No need to refresh. Jobs older than 24 hours
-          drop off automatically.
-        </p>
-      </div>
-
       {banner && (
         <div
-          className="card"
+          className={`card rise${banner.ok ? "" : " warn-note"}`}
           style={{
             padding: "var(--space-3) var(--space-5)",
             fontSize: 14,
-            background: banner.ok ? "var(--color-accent-2-200)" : "#3a2a10",
-            color: banner.ok ? "var(--color-accent-2-800)" : "#f3d39a",
+            ...(banner.ok ? { background: "var(--color-accent-2-100)", color: "var(--color-accent-2-800)" } : {}),
           }}
         >
           {banner.text}
@@ -105,13 +95,13 @@ export default async function ScoutPage({
         </div>
       ) : (
         <>
-          {canManage && status && <ScoutManager searches={searches} status={status} />}
           <ScoutFeed
             initialJobs={jobs}
             initialRun={lastRun}
             searches={searches.map((s) => ({ id: s.id, name: s.name, active: s.active }))}
             serverNow={requestTime()}
           />
+          {canManage && status && <ScoutManager searches={searches} status={status} />}
         </>
       )}
     </div>

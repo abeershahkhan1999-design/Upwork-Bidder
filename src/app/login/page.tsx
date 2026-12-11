@@ -20,63 +20,21 @@ export default async function LoginPage({
         padding: "var(--space-8) var(--space-6)",
       }}
     >
-      <div style={{ width: "min(420px, 100%)" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 13,
-            marginBottom: "var(--space-8)",
-          }}
-        >
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 13,
-              background: "var(--color-accent)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontFamily: "var(--font-heading)",
-              fontWeight: 700,
-              color: "var(--color-on-accent)",
-            }}
-          >
-            Q
-          </div>
-          <div>
-            <div style={{ fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 17 }}>
-              Qualix Solutions
+      <div className="rise" style={{ width: "min(420px, 100%)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: "var(--space-8)" }}>
+          <div className="logo-mark">Q</div>
+          <div style={{ lineHeight: 1.15 }}>
+            <div style={{ fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 16, letterSpacing: "-0.02em" }}>
+              Qualix Scout
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-              <span
-                style={{
-                  width: 4,
-                  height: 4,
-                  borderRadius: "50%",
-                  background: "var(--color-accent-2)",
-                }}
-              />
-              <span
-                style={{
-                  fontSize: 9,
-                  fontWeight: 600,
-                  letterSpacing: "0.2em",
-                  textTransform: "uppercase",
-                  color: "var(--color-neutral-600)",
-                }}
-              >
-                Qualix Scout
-              </span>
-            </div>
+            <div style={{ fontSize: 12, color: "var(--color-neutral-500)" }}>Qualix Solutions</div>
           </div>
         </div>
 
-        <h1 style={{ fontSize: 40, lineHeight: 1.02, marginBottom: "var(--space-2)" }}>
+        <h1 style={{ fontSize: 34, lineHeight: 1.1, marginBottom: "var(--space-2)" }}>
           Sign in
         </h1>
-        <p style={{ margin: "0 0 var(--space-4)", color: "var(--color-neutral-700)" }}>
+        <p style={{ margin: "0 0 var(--space-6)", color: "var(--color-neutral-600)" }}>
           Enter your Qualix email — we&apos;ll send a link that signs you in. No passwords.
         </p>
 

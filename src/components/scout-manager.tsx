@@ -61,15 +61,15 @@ export function ScoutManager({ searches, status }: { searches: ScoutSearchRow[];
           <div className="card-kicker">Qualix Scout settings · admins &amp; leads</div>
           <div style={{ fontSize: 14, marginTop: 4 }}>
             {!status.serviceKey ? (
-              <span style={{ color: "#f3d39a" }}>Set SUPABASE_SERVICE_ROLE_KEY on the server to enable Qualix Scout.</span>
+              <span style={{ color: "var(--color-warn)" }}>Set SUPABASE_SERVICE_ROLE_KEY on the server to enable Qualix Scout.</span>
             ) : !status.configured ? (
-              <span style={{ color: "#f3d39a" }}>Set UPWORK_CLIENT_ID, UPWORK_CLIENT_SECRET and UPWORK_REDIRECT_URI to connect Upwork.</span>
+              <span style={{ color: "var(--color-warn)" }}>Set UPWORK_CLIENT_ID, UPWORK_CLIENT_SECRET and UPWORK_REDIRECT_URI to connect Upwork.</span>
             ) : status.connectedAt ? (
               <span>
                 Upwork connected <span className="text-muted">since {new Date(status.connectedAt).toLocaleDateString()}</span>
               </span>
             ) : (
-              <span style={{ color: "#f3d39a" }}>Upwork isn’t connected yet.</span>
+              <span style={{ color: "var(--color-warn)" }}>Upwork isn’t connected yet.</span>
             )}
           </div>
         </div>
@@ -320,7 +320,7 @@ function SearchDialog({
           </label>
         </div>
 
-        {error && <div style={{ color: "#f3d39a", fontSize: 13 }}>{error}</div>}
+        {error && <div style={{ color: "var(--color-warn)", fontSize: 13 }}>{error}</div>}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>

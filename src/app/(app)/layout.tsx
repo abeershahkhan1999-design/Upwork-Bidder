@@ -5,11 +5,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const profile = await requireProfile();
 
   return (
-    <div style={{ position: "relative", minHeight: "100vh" }}>
+    <div style={{ minHeight: "100vh" }}>
       <Header profile={profile} />
-      <div style={{ position: "relative", maxWidth: 1240, margin: "0 auto", padding: "var(--space-6) var(--space-6) calc(var(--space-8) * 2)" }}>
-        {children}
-      </div>
+      <main className="page">{children}</main>
     </div>
   );
 }

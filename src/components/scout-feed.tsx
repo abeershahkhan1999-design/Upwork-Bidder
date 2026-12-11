@@ -2,10 +2,27 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, Check, Copy, ExternalLink, Radar, ShieldCheck, Star } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  BellOff,
+  Briefcase,
+  Check,
+  Clock,
+  Copy,
+  ExternalLink,
+  Inbox,
+  MapPin,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Users,
+  Zap,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { ScoutJobRow, ScoutRunRow } from "@/lib/database.types";
-import { EmptyState } from "@/components/empty-state";
 
 export interface ScoutSearchChip {
   id: string;
@@ -47,12 +64,21 @@ function compactMoney(n: number | null) {
   return `$${Math.round(v)}`;
 }
 
-function budgetLabel(j: ScoutJobRow) {
-  if (j.job_type === "fixed" && j.fixed_budget) return `Fixed · ${money(j.fixed_budget, j.currency)}`;
-  if (j.hourly_min && j.hourly_max) return `Hourly · ${money(j.hourly_min, j.currency)}–${money(j.hourly_max, j.currency)}/hr`;
-  if (j.hourly_min) return `Hourly · ${money(j.hourly_min, j.currency)}+/hr`;
-  if (j.hourly_max) return `Hourly · up to ${money(j.hourly_max, j.currency)}/hr`;
-  return j.job_type === "hourly" ? "Hourly · no rate" : "Budget not set";
+function budgetParts(j: ScoutJobRow): { amount: string; kind: string } {
+  if (j.job_type === "fixed" && j.fixed_budget) return { amount: money(j.fixed_budget, j.currency), kind: "Fixed price" };
+  if (j.hourly_min && j.hourly_max)
+    return { amount: `${money(j.hourly_min, j.currency)}–${money(j.hourly_max, j.currency)}/hr`, kind: "Hourly" };
+  if (j.hourly_min) return { amount: `${money(j.hourly_min, j.currency)}+/hr`, kind: "Hourly" };
+  if (j.hourly_max) return { amount: `Up to ${money(j.hourly_max, j.currency)}/hr`, kind: "Hourly" };
+  return { amount: "", kind: j.job_type === "hourly" ? "Hourly · rate not set" : "Budget not set" };
+}
+
+// Comparable budget for "highest budget first": fixed price, or the top of
+// the hourly range × 40 hours so a $50/hr job sits near a $2,000 fixed one.
+function budgetScore(j: ScoutJobRow) {
+  if (j.fixed_budget) return Number(j.fixed_budget);
+  const hr = Number(j.hourly_max ?? j.hourly_min ?? 0);
+  return hr * 40;
 }
 
 const LEVEL_LABEL: Record<string, string> = {
@@ -113,6 +139,8 @@ export function ScoutFeed({
   const [typeFilter, setTypeFilter] = useState<"all" | "hourly" | "fixed">("all");
   const [text, setText] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [levels, setLevels] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<"newest" | "budget">("newest");
 
   // A router.refresh() hands us a fresh server list — merge it in without
   // dropping jobs that arrived over realtime in the meantime.
@@ -199,99 +227,256 @@ export function ScoutFeed({
       .filter((j) => searchFilter === "all" || j.search_ids.includes(searchFilter))
       .filter((j) => typeFilter === "all" || j.job_type === typeFilter)
       .filter((j) => !verifiedOnly || j.client_verified)
+      .filter((j) => levels.size === 0 || (j.experience_level != null && levels.has(j.experience_level)))
       .filter((j) => !q || `${j.title}\n${j.description}\n${j.skills.join(" ")}`.toLowerCase().includes(q))
-      .sort((a, b) => b.published_at.localeCompare(a.published_at));
-  }, [jobs, searchFilter, typeFilter, verifiedOnly, text]);
+      .sort((a, b) =>
+        sort === "budget" ? budgetScore(b) - budgetScore(a) : b.published_at.localeCompare(a.published_at)
+      );
+  }, [jobs, searchFilter, typeFilter, verifiedOnly, levels, text, sort]);
 
   const lastHour = jobs.filter((j) => now - Date.parse(j.published_at) < 3_600_000).length;
+  const verifiedCount = jobs.filter((j) => j.client_verified).length;
+  const levelCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const j of jobs) if (j.experience_level) m.set(j.experience_level, (m.get(j.experience_level) ?? 0) + 1);
+    return m;
+  }, [jobs]);
+  const filtersOn = typeFilter !== "all" || verifiedOnly || levels.size > 0 || text.trim() !== "" || searchFilter !== "all";
+
+  function resetFilters() {
+    setTypeFilter("all");
+    setVerifiedOnly(false);
+    setLevels(new Set());
+    setText("");
+    setSearchFilter("all");
+  }
+
+  function toggleLevel(level: string) {
+    setLevels((prev) => {
+      const next = new Set(prev);
+      if (next.has(level)) next.delete(level);
+      else next.add(level);
+      return next;
+    });
+  }
+
+  const liveLabel = live === "live" ? "Live" : live === "connecting" ? "Connecting…" : "Refreshing every minute";
+  const liveColor = live === "live" ? "var(--color-accent-2)" : live === "connecting" ? "var(--color-neutral-400)" : "#f79009";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-      {/* status bar */}
-      <div className="card elev-sm" style={{ padding: "var(--space-4) var(--space-5)", flexDirection: "row", alignItems: "center", gap: "var(--space-4)", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span
-            aria-hidden
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: "50%",
-              background: live === "live" ? "var(--color-accent-2)" : live === "connecting" ? "var(--color-neutral-500)" : "#e5a43b",
-              boxShadow: live === "live" ? "0 0 0 4px var(--color-accent-2-200)" : "none",
-            }}
-          />
-          <span style={{ fontWeight: 600, fontSize: 14 }}>
-            {live === "live" ? "Live" : live === "connecting" ? "Connecting…" : "Live updates off — refreshing every minute"}
-          </span>
+    <div>
+      {/* ── page head */}
+      <div className="page-head rise">
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <span className={`live-dot${live === "live" ? " live-dot--on" : ""}`} style={{ background: liveColor }} />
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-neutral-600)" }}>{liveLabel}</span>
+          </div>
+          <h1 style={{ fontSize: 32, lineHeight: 1.15 }}>
+            Fresh <span className="gradient-text">Upwork jobs</span>
+          </h1>
+          <p style={{ margin: "6px 0 0", fontSize: 15, color: "var(--color-neutral-600)" }}>
+            From Maaz Ali’s Upwork account. New jobs arrive every hour and appear here instantly.
+          </p>
         </div>
-        <span className="text-muted" style={{ fontSize: 13 }}>
-          {lastRun
-            ? `Last check ${ago(lastRun.finished_at ?? lastRun.started_at, now)} · ${lastRun.jobs_new} new${lastRun.error ? " · had errors" : ""}`
-            : "No checks yet"}
-        </span>
-        <span className="text-muted" style={{ fontSize: 13 }}>
-          {lastHour} posted in the last hour
-        </span>
-        <button type="button" className={`btn btn-sm ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts} style={{ marginLeft: "auto" }}>
-          {alerts ? <Bell size={15} /> : <BellOff size={15} />}
-          {alerts ? "Alerts on" : "Sound + desktop alerts"}
+        <button type="button" className={`btn ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts}>
+          {alerts ? <Bell size={16} /> : <BellOff size={16} />}
+          {alerts ? "Alerts on" : "Turn on alerts"}
         </button>
       </div>
 
-      {lastRun?.error && (
-        <div className="card" style={{ padding: "var(--space-3) var(--space-5)", background: "#3a2a10", color: "#f3d39a", fontSize: 13 }}>
-          Last check reported: {lastRun.error}
-        </div>
-      )}
-
-      {/* filters */}
-      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
-        {searches.length > 0 && (
-        <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "var(--color-neutral-200)", flexWrap: "wrap" }}>
-          {[{ id: "all", name: "All searches" }, ...searches].map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSearchFilter(s.id)}
-              className="btn btn-sm"
-              style={{
-                background: searchFilter === s.id ? "var(--color-accent)" : "transparent",
-                color: searchFilter === s.id ? "var(--color-on-accent)" : "var(--color-neutral-700)",
-              }}
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
-        )}
-        <select className="select" style={{ width: "auto" }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
-          <option value="all">Hourly + fixed</option>
-          <option value="hourly">Hourly only</option>
-          <option value="fixed">Fixed only</option>
-        </select>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600, color: "var(--color-neutral-700)" }}>
-          <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
-          Payment verified
-        </label>
-        <input className="input" style={{ maxWidth: 260, marginLeft: "auto" }} placeholder="Filter by keyword…" value={text} onChange={(e) => setText(e.target.value)} />
+      {/* ── stats */}
+      <div className="stats">
+        <Stat
+          delay={60}
+          icon={<Briefcase size={15} />}
+          tint="var(--color-accent-200)"
+          color="var(--color-accent)"
+          label="Jobs in feed"
+          value={String(jobs.length)}
+          sub="last 24 hours"
+        />
+        <Stat
+          delay={120}
+          icon={<Zap size={15} />}
+          tint="var(--color-accent-2-200)"
+          color="var(--color-accent-2-600)"
+          label="Posted last hour"
+          value={String(lastHour)}
+          sub={lastHour ? "move fast on these" : "quiet hour"}
+        />
+        <Stat
+          delay={180}
+          icon={<ShieldCheck size={15} />}
+          tint="#f4ebff"
+          color="#7f56d9"
+          label="Payment verified"
+          value={jobs.length ? `${Math.round((verifiedCount / jobs.length) * 100)}%` : "—"}
+          sub={`${verifiedCount} of ${jobs.length} clients`}
+        />
+        <Stat
+          delay={240}
+          icon={<Activity size={15} />}
+          tint="#fff4e5"
+          color="#dc6803"
+          label="Last sync"
+          value={lastRun ? ago(lastRun.finished_at ?? lastRun.started_at, now) : "—"}
+          sub={lastRun ? `${lastRun.jobs_new} new${lastRun.error ? " · had errors" : ""}` : "waiting for first push"}
+        />
       </div>
 
-      {visible.length === 0 ? (
-        <EmptyState
-          title={jobs.length ? "Nothing matches these filters" : "No jobs yet"}
-          body={
-            jobs.length
-              ? "Clear a filter to see more."
-              : "New jobs from Maaz Ali’s Upwork account land here every hour. They appear on their own, so there’s no need to refresh."
-          }
-        />
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-          {visible.map((j) => (
-            <JobCard key={j.upwork_id} job={j} now={now} isLive={liveIds.has(j.upwork_id)} searchNames={searchNames} />
-          ))}
+      {lastRun?.error && (
+        <div className="card warn-note rise" style={{ padding: "var(--space-3) var(--space-5)", fontSize: 13, marginBottom: "var(--space-5)" }}>
+          Last sync reported: {lastRun.error}
         </div>
       )}
+
+      <div className="feed-layout">
+        {/* ── filters */}
+        <aside className="filters rise" style={{ animationDelay: "200ms" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ fontFamily: "var(--font-heading)", fontWeight: 600, fontSize: 15 }}>Filters</div>
+            {filtersOn && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={resetFilters} style={{ padding: "4px 8px" }}>
+                <RotateCcw size={13} /> Reset
+              </button>
+            )}
+          </div>
+
+          <div className="filter-group">
+            <div className="filter-title">Keyword</div>
+            <div className="search-box">
+              <Search size={15} />
+              <input className="input" placeholder="React, n8n, Stripe…" value={text} onChange={(e) => setText(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="filter-group">
+            <div className="filter-title">Job type</div>
+            <div className="seg">
+              {(["all", "hourly", "fixed"] as const).map((t) => (
+                <button key={t} type="button" aria-pressed={typeFilter === t} onClick={() => setTypeFilter(t)}>
+                  {t === "all" ? "All" : t === "hourly" ? "Hourly" : "Fixed"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="filter-group">
+            <div className="filter-title">Experience</div>
+            {Object.entries(LEVEL_LABEL).map(([key, label]) => (
+              <label key={key} className="check">
+                <input type="checkbox" checked={levels.has(key)} onChange={() => toggleLevel(key)} />
+                {label}
+                <span className="count">{levelCounts.get(key) ?? 0}</span>
+              </label>
+            ))}
+          </div>
+
+          <div className="filter-group">
+            <div className="filter-title">Client</div>
+            <label className="check">
+              <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
+              Payment verified only
+              <span className="count">{verifiedCount}</span>
+            </label>
+          </div>
+
+          {searches.length > 0 && (
+            <div className="filter-group">
+              <div className="filter-title">Saved searches</div>
+              {[{ id: "all", name: "All searches" }, ...searches].map((s) => (
+                <label key={s.id} className="check">
+                  <input type="radio" name="search" checked={searchFilter === s.id} onChange={() => setSearchFilter(s.id)} />
+                  {s.name}
+                </label>
+              ))}
+            </div>
+          )}
+        </aside>
+
+        {/* ── list */}
+        <section>
+          <div className="list-head">
+            <div style={{ fontSize: 14, color: "var(--color-neutral-600)" }}>
+              <strong style={{ color: "var(--color-text)" }}>{visible.length}</strong>{" "}
+              {visible.length === 1 ? "job" : "jobs"}
+              {filtersOn && ` of ${jobs.length}`}
+            </div>
+            <div className="seg" style={{ width: 230 }}>
+              <button type="button" aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>
+                Newest
+              </button>
+              <button type="button" aria-pressed={sort === "budget"} onClick={() => setSort("budget")}>
+                Highest budget
+              </button>
+            </div>
+          </div>
+
+          {visible.length === 0 ? (
+            <div className="empty rise">
+              <div className="empty-icon">{jobs.length ? <Search size={22} /> : <Inbox size={22} />}</div>
+              <div style={{ fontFamily: "var(--font-heading)", fontWeight: 600, fontSize: 17 }}>
+                {jobs.length ? "No jobs match these filters" : "No jobs yet"}
+              </div>
+              <p style={{ margin: 0, fontSize: 14, color: "var(--color-neutral-600)", maxWidth: "42ch" }}>
+                {jobs.length
+                  ? "Try removing a filter to see more."
+                  : "New jobs from Maaz Ali’s Upwork account land here every hour. They appear on their own."}
+              </p>
+              {jobs.length > 0 && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters} style={{ marginTop: 4 }}>
+                  <RotateCcw size={14} /> Reset filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+              {visible.map((j, i) => (
+                <JobCard
+                  key={j.upwork_id}
+                  job={j}
+                  now={now}
+                  isLive={liveIds.has(j.upwork_id)}
+                  searchNames={searchNames}
+                  delay={240 + Math.min(i, 10) * 50}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Stat({
+  icon,
+  tint,
+  color,
+  label,
+  value,
+  sub,
+  delay,
+}: {
+  icon: React.ReactNode;
+  tint: string;
+  color: string;
+  label: string;
+  value: string;
+  sub: string;
+  delay: number;
+}) {
+  return (
+    <div className="stat rise" style={{ animationDelay: `${delay}ms` }}>
+      <div className="stat-label">
+        <span className="stat-icon" style={{ background: tint, color }}>
+          {icon}
+        </span>
+        {label}
+      </div>
+      <div className="stat-value">{value}</div>
+      <div className="stat-sub">{sub}</div>
     </div>
   );
 }
@@ -301,16 +486,26 @@ function JobCard({
   now,
   isLive,
   searchNames,
+  delay,
 }: {
   job: ScoutJobRow;
   now: number;
   isLive: boolean;
   searchNames: Map<string, string>;
+  delay: number;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const ageMin = (now - Date.parse(job.published_at)) / 60_000;
-  const fresh = ageMin < 15;
+  const fresh = ageMin < 60;
+  const budget = budgetParts(job);
+  const description = job.description.trim();
+  const proposals =
+    job.total_applicants != null
+      ? `${job.total_applicants} proposal${job.total_applicants === 1 ? "" : "s"}`
+      : job.proposals_tier
+        ? `${job.proposals_tier} proposals`
+        : null;
 
   async function copy() {
     await navigator.clipboard.writeText(job.url);
@@ -319,91 +514,67 @@ function JobCard({
   }
 
   return (
-    <article
-      className="row elev-sm"
-      style={{
-        padding: "var(--space-4) var(--space-5)",
-        display: "flex",
-        flexDirection: "column",
-        gap: "var(--space-2)",
-        outline: isLive ? "1px solid var(--color-accent-2-400)" : "none",
-      }}
-    >
-      <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "flex-start" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 4 }}>
-            {isLive && (
-              <span className="tag tag-accent-2">
-                <Radar size={12} /> New
-              </span>
-            )}
-            <span className={`tag ${fresh ? "tag-accent-2" : "tag-neutral"}`}>{ago(job.published_at, now)}</span>
-            <span className="tag tag-accent">{budgetLabel(job)}</span>
-            {job.experience_level && <span className="tag tag-neutral">{LEVEL_LABEL[job.experience_level] ?? job.experience_level}</span>}
-            {job.duration_label && <span className="tag tag-neutral">{job.duration_label}</span>}
-            {job.total_applicants != null ? (
-              <span className="tag tag-neutral">
-                {job.total_applicants} proposal{job.total_applicants === 1 ? "" : "s"}
-              </span>
-            ) : job.proposals_tier ? (
-              <span className="tag tag-neutral">{job.proposals_tier} proposals</span>
-            ) : null}
-          </div>
-          <a href={job.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
-            <h3 style={{ fontSize: 17, lineHeight: 1.3, letterSpacing: "-0.01em" }}>{job.title}</h3>
-          </a>
-        </div>
-        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={copy} aria-label="Copy job link" style={{ padding: 8 }}>
+    <article className={`job${isLive ? " job--live" : ""}`} style={{ animationDelay: isLive ? undefined : `${delay}ms` }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span className={`time-chip${fresh ? " time-chip--fresh" : ""}`}>
+          <Clock size={13} /> Posted {ago(job.published_at, now)}
+        </span>
+        {isLive && (
+          <span className="badge-new">
+            <Sparkles size={11} /> New
+          </span>
+        )}
+        <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
+          <button
+            type="button"
+            className="btn btn-ghost icon-btn"
+            onClick={copy}
+            aria-label="Copy job link"
+            title={copied ? "Copied" : "Copy link"}
+          >
             {copied ? <Check size={15} /> : <Copy size={15} />}
           </button>
           <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">
-            Open <ExternalLink size={14} />
+            Open on Upwork <ExternalLink size={13} />
           </a>
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap", fontSize: 13, color: "var(--color-neutral-700)" }}>
-        {job.client_verified ? (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--color-accent-2-600)" }}>
-            <ShieldCheck size={14} /> Payment verified
+      <a href={job.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
+        <h3 className="job-title">{job.title}</h3>
+      </a>
+
+      <div className="job-meta">
+        {budget.amount && <span className="budget">{budget.amount}</span>}
+        <span>{budget.kind}</span>
+        {job.experience_level && <span>{LEVEL_LABEL[job.experience_level] ?? job.experience_level}</span>}
+        {job.duration_label && <span>{job.duration_label}</span>}
+        {proposals && (
+          <span>
+            <Users size={13} /> {proposals}
           </span>
-        ) : (
-          <span className="text-muted">Payment unverified</span>
         )}
-        {job.client_feedback != null && Number(job.client_feedback) > 0 && (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <Star size={13} /> {Number(job.client_feedback).toFixed(1)}
-            {job.client_reviews ? <span className="text-muted">({job.client_reviews})</span> : null}
-          </span>
-        )}
-        <span>{compactMoney(job.client_total_spent)} spent</span>
-        {job.client_total_hires != null && <span>{job.client_total_hires} hires</span>}
-        {job.client_country && <span>{job.client_country}</span>}
-        {job.category && <span className="text-muted">{job.subcategory || job.category}</span>}
       </div>
 
-      {job.description && (
+      {description && (
         <p
           className="card-body"
           onClick={() => setOpen((o) => !o)}
+          title={open ? "Show less" : "Show more"}
           style={{
             margin: 0,
             cursor: "pointer",
-            ...(open ? { whiteSpace: "pre-line" } : { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }),
+            ...(open
+              ? { whiteSpace: "pre-line" }
+              : { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }),
           }}
         >
-          {job.description}
+          {description}
         </p>
       )}
 
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {job.skills.slice(0, 10).map((s) => (
-          <span key={s} className="tag tag-neutral">
-            {s}
-          </span>
-        ))}
-        <span style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
+      {(job.skills.length > 0 || job.search_ids.some((id) => searchNames.has(id))) && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {job.search_ids.map((id) =>
             searchNames.has(id) ? (
               <span key={id} className="tag tag-accent">
@@ -411,7 +582,43 @@ function JobCard({
               </span>
             ) : null
           )}
-        </span>
+          {job.skills.slice(0, 8).map((s) => (
+            <span key={s} className="chip">
+              {s}
+            </span>
+          ))}
+          {job.skills.length > 8 && <span className="chip">+{job.skills.length - 8}</span>}
+        </div>
+      )}
+
+      <div className="job-foot">
+        {job.client_verified ? (
+          <span className="ok">
+            <ShieldCheck size={14} /> Payment verified
+          </span>
+        ) : (
+          <span>Payment unverified</span>
+        )}
+        {job.client_feedback != null && Number(job.client_feedback) > 0 && (
+          <span>
+            <Star size={13} fill="var(--color-star)" color="var(--color-star)" />
+            <strong style={{ color: "var(--color-text)" }}>{Number(job.client_feedback).toFixed(1)}</strong>
+            {job.client_reviews ? <span>({job.client_reviews})</span> : null}
+          </span>
+        )}
+        {Number(job.client_total_spent) > 0 ? (
+          <span>
+            <strong style={{ color: "var(--color-text)" }}>{compactMoney(job.client_total_spent)}</strong> spent
+          </span>
+        ) : (
+          <span>No spend yet</span>
+        )}
+        {job.client_total_hires != null && <span>{job.client_total_hires} hires</span>}
+        {job.client_country && (
+          <span>
+            <MapPin size={13} /> {job.client_country}
+          </span>
+        )}
       </div>
     </article>
   );

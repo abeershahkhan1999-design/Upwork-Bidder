@@ -83,8 +83,12 @@ on its own page.
 
 - `src/app/(app)/scout/page.tsx` + `src/components/scout-feed.tsx` — the job
   feed (the home page). Realtime from Supabase, filters, sound + desktop alerts.
-- `src/app/api/scout/ingest` — receives jobs pushed from Maaz Ali's account
-  (Claude's Upwork connector, hourly). Bearer `CRON_SECRET`.
+- `supabase/ingest.sql` — `ingest_connector_jobs(jsonb)`: the hourly Claude
+  task reads Maaz Ali's newest jobs with Claude's Upwork connector and passes
+  them to this function through the Supabase connector. No app secrets needed.
+  Run it after `scout.sql`.
+- `src/app/api/scout/ingest` — the same import over HTTP (Bearer
+  `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,
   `src/app/api/upwork/*` — optional direct Upwork API poller, shown only once
   Upwork API keys are set.
