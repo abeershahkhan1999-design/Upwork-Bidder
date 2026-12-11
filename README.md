@@ -19,7 +19,8 @@ bundle's `README.md` for the full product spec this implements).
 3. In Supabase Auth, invite the three team members (or let them sign in once
    via magic link — `shouldCreateUser: false` means an `auth.users` row must
    already exist before their `profiles` row is inserted). Then insert their
-   `profiles` rows, mapping each to their `auth.users` id:
+   `profiles` rows, mapping each to their `auth.users` id (or just run
+   `supabase/seed.sql`, which looks the ids up by email):
 
    ```sql
    insert into profiles (id, email, full_name, initials, role) values
@@ -34,6 +35,43 @@ bundle's `README.md` for the full product spec this implements).
 4. Copy `.env.local.example` to `.env.local` and fill in your Supabase project
    URL and anon key.
 5. `npm install && npm run dev`.
+
+## Go live checklist (Supabase + Vercel)
+
+**Supabase** ([supabase.com](https://supabase.com) → New project; pick a
+region near the team, e.g. Mumbai or Singapore, and save the DB password):
+
+1. **SQL Editor:** run `supabase/schema.sql`, then `supabase/scout.sql`.
+2. **Authentication → Users → Add user → Create new user** for each
+   team member: their email, any password, tick **Auto Confirm User**.
+3. **SQL Editor:** run `supabase/seed.sql`. The last query should list
+   all three people.
+4. **Authentication → URL Configuration:** Site URL =
+   `https://<your-app>.vercel.app`. Add Redirect URLs
+   `https://<your-app>.vercel.app/auth/confirm` and
+   `http://localhost:3000/auth/confirm`.
+5. **Authentication → Email Templates → Magic Link:** replace the link in
+   the template with
+   `<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Sign in to Qualix</a>`.
+   The app verifies `token_hash` at `/auth/confirm`, so the default link
+   won't sign anyone in.
+6. **Project Settings → API:** copy the Project URL, the `anon` public key
+   and the `service_role` key (keep that one secret).
+
+**Vercel** ([vercel.com/new](https://vercel.com/new)):
+
+1. **Continue with GitHub** and let Vercel access
+   `abeershahkhan1999-design/Upwork-Bidder`, then import it.
+2. Before deploying, add the environment variables:
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` (any long random string) and
+   `APP_URL` (the Vercel address, once known).
+3. Deploy, open the address, and sign in with a magic link.
+4. Copy the final address back into Supabase step 4 and into `APP_URL`, then
+   redeploy.
+
+The Upwork and Teams settings can wait: Qualix Scout shows what's missing
+on its own page.
 
 ## Structure
 
