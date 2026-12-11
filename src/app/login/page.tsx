@@ -23,7 +23,7 @@ export default async function LoginPage({
     >
       <div className="rise" style={{ width: "min(420px, 100%)" }}>
         <div style={{ marginBottom: "var(--space-8)" }}>
-          <Logo />
+          <Logo size={32} />
         </div>
 
         <h1 style={{ fontSize: 34, lineHeight: 1.1, marginBottom: "var(--space-2)" }}>

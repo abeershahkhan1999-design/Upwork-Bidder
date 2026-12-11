@@ -22,16 +22,16 @@
   --color-neutral-800: #283142;
   --color-neutral-900: #101828;
 
-  --color-accent: #2f6bff;
-  --color-accent-100: #f3f6ff;
-  --color-accent-200: #e7eeff;
-  --color-accent-300: #cfdcff;
-  --color-accent-400: #8fb0ff;
-  --color-accent-500: #2f6bff;
-  --color-accent-600: #1f57e6;
-  --color-accent-700: #1846c0;
-  --color-accent-800: #153792;
-  --color-accent-900: #0e2461;
+  --color-accent: #6f6afc;
+  --color-accent-100: #f6f5ff;
+  --color-accent-200: #edecfe;
+  --color-accent-300: #dbd9fe;
+  --color-accent-400: #aaa7fd;
+  --color-accent-500: #6f6afc;
+  --color-accent-600: #5b55ec;
+  --color-accent-700: #4842cf;
+  --color-accent-800: #38339f;
+  --color-accent-900: #25226a;
 
   --color-accent-2: #12a874;
   --color-accent-2-100: #effbf6;
@@ -197,7 +197,7 @@ textarea {
 .btn-primary {
   background: var(--color-accent);
   color: var(--color-on-accent);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 4px 12px -2px rgba(47, 107, 255, 0.35);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 4px 12px -2px rgba(111, 106, 252, 0.35);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--color-accent-600);
@@ -353,7 +353,7 @@ textarea {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2f6bff 0%, #6a5cff 55%, #12a874 120%);
+  background: #6f6afc;
   color: #fff;
   display: flex;
   align-items: center;
@@ -361,8 +361,46 @@ textarea {
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 16px;
-  box-shadow: 0 4px 12px -2px rgba(47, 107, 255, 0.45);
+  box-shadow: 0 4px 12px -2px rgba(111, 106, 252, 0.45);
   flex-shrink: 0;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.04em;
+  line-height: 1;
+  color: var(--color-text);
+}
+.wordmark svg {
+  margin-bottom: 0.02em;
+}
+.wordmark-text {
+  font-family: var(--font-heading);
+  font-weight: 300;
+  letter-spacing: 0.015em;
+  line-height: 0.78;
+}
+.wordmark-i {
+  position: relative;
+  display: inline-block;
+}
+.wordmark-dot {
+  position: absolute;
+  left: 50%;
+  top: -0.1em;
+  width: 0.13em;
+  height: 0.13em;
+  transform: translateX(-50%);
+  background: #6f6afc;
+}
+.product-name {
+  padding-left: 12px;
+  border-left: 1px solid var(--color-divider);
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-neutral-600);
+  line-height: 1.6;
 }
 .avatar {
   width: 34px;
@@ -707,7 +745,7 @@ a:hover > .job-title {
 }
 
 .gradient-text {
-  background: linear-gradient(100deg, #2f6bff 0%, #6a5cff 45%, #12a874 90%);
+  background: linear-gradient(100deg, #6f6afc 0%, #9a6bff 45%, #12a874 90%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
