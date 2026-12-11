@@ -1,9 +1,10 @@
 # Qualix Scout
 
-Internal Upwork bidding tracker for Qualix Solutions — one hosted app, one
-Supabase database, three real accounts (super admin, team lead, bidder).
-Built from the design handoff in `design_handoff_bid_tracker/` (see that
-bundle's `README.md` for the full product spec this implements).
+A clean job feed for Qualix Solutions: new Upwork jobs from Maaz Ali's
+account are pushed into the portal and appear on screen instantly. Sign-in
+is by magic link, limited to the team accounts in `profiles`. The visual
+design comes from `design_handoff_bid_tracker/`; the bid-tracking screens
+from that handoff were removed, and their tables in `schema.sql` are unused.
 
 ## Stack
 
@@ -75,31 +76,24 @@ region near the team, e.g. Mumbai or Singapore, and save the DB password):
 4. Copy the final address back into Supabase step 4 and into `APP_URL`, then
    redeploy.
 
-The Upwork and Teams settings can wait: Qualix Bid shows what's missing
+The Upwork and Teams settings can wait: Qualix Scout shows what's missing
 on its own page.
 
 ## Structure
 
-- `src/lib/business-logic.ts` — the spec: connects maths, lead value
-  estimate/confirmed resolution, targets resolution, the connects-history
-  refund parser and matcher, CSV export. Pure functions, no I/O — ported
-  from the design prototype's logic class.
-- `src/lib/data.ts` — Supabase reads (RLS-scoped to the signed-in user).
-- `src/app/actions/*` — Server Actions for writes (proposals, review scoring,
-  targets, connects reconciliation). All RLS-scoped; admin/lead-only actions
-  also check the caller's role server-side.
+- `src/app/(app)/scout/page.tsx` + `src/components/scout-feed.tsx` — the job
+  feed (the home page). Realtime from Supabase, filters, sound + desktop alerts.
+- `src/app/api/scout/ingest` — receives jobs pushed from Maaz Ali's account
+  (Claude's Upwork connector, hourly). Bearer `CRON_SECRET`.
+- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,
+  `src/app/api/upwork/*` — optional direct Upwork API poller, shown only once
+  Upwork API keys are set.
+- `src/lib/notify.ts` — optional Teams alert for new jobs.
 - `src/proxy.ts` (+ `src/lib/supabase/proxy.ts`) — Next 16's proxy (formerly
-  middleware): refreshes the Supabase session, rejects anyone not in
-  `profiles`, and keeps bidders off `/dashboard`, `/review`, `/profile`.
-- `src/app/(app)/*` — the five authenticated screens: bidder workspace,
-  dashboard, review queue, bidder profile, plus the log/edit proposal,
-  targets, and connects-reconciliation dialogs as client components under
-  `src/components/`.
-- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`, `src/app/api/upwork/*` — Qualix Bid (OAuth, job search, 5-minute poller).
-- `src/app/api/export/route.ts` — CSV export (`?scope=all|month`), BOM-prefixed
-  for Excel.
+  middleware): refreshes the Supabase session and rejects anyone not in
+  `profiles`.
 
-## Qualix Bid (`/scout`)
+## Job feed (`/scout`)
 
 A live feed of new Upwork jobs that match the team's saved searches. A timer
 calls `/api/scout/poll` every 5 minutes; the poller runs each active saved

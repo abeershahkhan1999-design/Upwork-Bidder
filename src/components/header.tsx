@@ -1,11 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { Power } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { ROLE_LABELS } from "@/lib/roles";
-import { monthKeyOf, monthLabel, shiftMonth } from "@/lib/business-logic";
 import type { UserRole } from "@/lib/database.types";
 
 export function Header({
@@ -13,30 +10,6 @@ export function Header({
 }: {
   profile: { full_name: string; initials: string; role: UserRole };
 }) {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const monthParam = searchParams.get("month");
-  const monthKey = monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : monthKeyOf(new Date());
-
-  const tabs: { href: string; label: string }[] =
-    profile.role === "bidder"
-      ? [
-          { href: "/scout", label: "Qualix Bid" },
-          { href: "/bidder", label: "My proposals" },
-        ]
-      : [
-          { href: "/scout", label: "Qualix Bid" },
-          { href: "/dashboard", label: "Dashboard" },
-          { href: "/bidder", label: "Bidders" },
-          { href: "/review", label: "Review queue" },
-        ];
-
-  function monthHref(delta: number) {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("month", shiftMonth(monthKey, delta));
-    return `${pathname}?${params.toString()}`;
-  }
-
   return (
     <div style={{ position: "sticky", top: 0, zIndex: 20, padding: "var(--space-4) var(--space-6) var(--space-2)" }}>
       <div
@@ -91,51 +64,6 @@ export function Header({
             </div>
           </div>
         </div>
-
-        <nav style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "var(--color-neutral-200)" }}>
-          {tabs.map((t) => {
-            const active = pathname.startsWith(t.href);
-            return (
-              <Link
-                key={t.href}
-                href={t.href}
-                style={{
-                  padding: "8px 16px",
-                  borderRadius: 999,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  background: active ? "var(--color-accent)" : "transparent",
-                  color: active ? "var(--color-on-accent)" : "var(--color-neutral-700)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {t.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {!pathname.startsWith("/scout") && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "var(--space-2)",
-            marginLeft: "var(--space-2)",
-            fontSize: 14,
-            fontWeight: 600,
-            whiteSpace: "nowrap",
-          }}
-        >
-          <Link href={monthHref(-1)} className="btn btn-ghost btn-sm" aria-label="Previous month">
-            ‹
-          </Link>
-          <span>{monthLabel(monthKey)}</span>
-          <Link href={monthHref(1)} className="btn btn-ghost btn-sm" aria-label="Next month">
-            ›
-          </Link>
-        </div>
-        )}
 
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto" }}>
           <div

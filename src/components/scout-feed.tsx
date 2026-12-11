@@ -246,6 +246,7 @@ export function ScoutFeed({
 
       {/* filters */}
       <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+        {searches.length > 0 && (
         <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "var(--color-neutral-200)", flexWrap: "wrap" }}>
           {[{ id: "all", name: "All searches" }, ...searches].map((s) => (
             <button
@@ -262,6 +263,7 @@ export function ScoutFeed({
             </button>
           ))}
         </div>
+        )}
         <select className="select" style={{ width: "auto" }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
           <option value="all">Hourly + fixed</option>
           <option value="hourly">Hourly only</option>
@@ -280,9 +282,7 @@ export function ScoutFeed({
           body={
             jobs.length
               ? "Clear a filter to see more."
-              : searches.length
-                ? "The scout checks Upwork every 5 minutes. New jobs will appear here on their own."
-                : "Add a saved search so the scout knows what to look for."
+              : "New jobs from Maaz Ali’s Upwork account land here every hour. They appear on their own, so there’s no need to refresh."
           }
         />
       ) : (

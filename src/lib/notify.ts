@@ -1,14 +1,14 @@
 import "server-only";
 import type { ScoutJobInsert } from "@/lib/upwork";
 
-// Qualix Bid alerts outside the portal, so the team hears about new jobs
+// Qualix Scout alerts outside the portal, so the team hears about new jobs
 // while nobody has the page open. Each channel is on only when its env var
 // is set.
 //
 //   TEAMS_WEBHOOK_URL  Microsoft Teams → channel → Workflows →
 //                      "Post to a channel when a webhook request is received"
 //   APP_URL            optional, e.g. https://qualix.vercel.app — adds an
-//                      "Open Qualix Bid" button
+//                      "Open Qualix Scout" button
 
 const MAX_PER_ALERT = 10;
 
@@ -60,7 +60,7 @@ async function postToTeams(jobs: ScoutJobInsert[]) {
     body: [
       {
         type: "TextBlock",
-        text: `${jobs.length} new Upwork job${jobs.length === 1 ? "" : "s"} · Qualix Bid`,
+        text: `${jobs.length} new Upwork job${jobs.length === 1 ? "" : "s"} · Qualix Scout`,
         weight: "Bolder",
         size: "Medium",
         wrap: true,
@@ -75,9 +75,9 @@ async function postToTeams(jobs: ScoutJobInsert[]) {
           { type: "TextBlock", text: plain(factsLine(j)), isSubtle: true, spacing: "None", wrap: true },
         ],
       })),
-      ...(more > 0 ? [{ type: "TextBlock", text: `+${more} more in Qualix Bid`, isSubtle: true, wrap: true }] : []),
+      ...(more > 0 ? [{ type: "TextBlock", text: `+${more} more in Qualix Scout`, isSubtle: true, wrap: true }] : []),
     ],
-    actions: appUrl ? [{ type: "Action.OpenUrl", title: "Open Qualix Bid", url: `${appUrl}/scout` }] : [],
+    actions: appUrl ? [{ type: "Action.OpenUrl", title: "Open Qualix Scout", url: `${appUrl}/scout` }] : [],
   };
 
   const res = await fetch(webhook, {

@@ -60,15 +60,6 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    const adminOnly = ["/dashboard", "/review", "/profile"];
-    if (
-      profile.role === "bidder" &&
-      adminOnly.some((p) => path.startsWith(p))
-    ) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/bidder";
-      return NextResponse.redirect(url);
-    }
   }
 
   if (user && path === "/login") {
