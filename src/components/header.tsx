@@ -86,7 +86,7 @@ export function Header({
                   color: "var(--color-neutral-600)",
                 }}
               >
-                Bid Tracker
+                Qualix Scout
               </span>
             </div>
           </div>

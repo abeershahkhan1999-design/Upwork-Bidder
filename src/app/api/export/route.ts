@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   }
 
   const csv = "﻿" + buildCsv(rows, pool);
-  const filename = scope === "all" ? "qualix-bid-tracker-all-data.csv" : `qualix-bids-${monthKey}.csv`;
+  const filename = scope === "all" ? "qualix-scout-all-data.csv" : `qualix-bids-${monthKey}.csv`;
 
   return new NextResponse(csv, {
     headers: {

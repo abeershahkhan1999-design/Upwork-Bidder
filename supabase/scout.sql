@@ -1,4 +1,4 @@
--- Qualix Bid Tracker — Upwork Scout
+-- Qualix Scout — Upwork Scout
 -- Run this AFTER schema.sql, in the Supabase SQL editor. Safe to run once on an
 -- existing project: it only adds new tables, policies and the realtime feed.
 

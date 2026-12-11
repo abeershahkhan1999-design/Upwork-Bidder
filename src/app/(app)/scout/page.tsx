@@ -6,7 +6,7 @@ import { ScoutFeed } from "@/components/scout-feed";
 import { ScoutManager, type UpworkStatus } from "@/components/scout-manager";
 import type { ScoutJobRow, ScoutRunRow, ScoutSearchRow } from "@/lib/database.types";
 
-export const metadata: Metadata = { title: "Qualix Bid · Qualix Bid Tracker" };
+export const metadata: Metadata = { title: "Qualix Bid · Qualix Scout" };
 
 // "Check now" runs a full poll inside a Server Action on this page.
 export const maxDuration = 60;

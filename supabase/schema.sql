@@ -1,4 +1,4 @@
--- Qualix Bid Tracker — Supabase schema
+-- Qualix Scout — Supabase schema
 -- Run against a fresh Supabase project (SQL Editor), then seed the three profiles at the bottom.
 
 create type user_role as enum ('super_admin', 'team_lead', 'bidder');

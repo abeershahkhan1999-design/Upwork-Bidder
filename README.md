@@ -1,4 +1,4 @@
-# Qualix Bid Tracker
+# Qualix Scout
 
 Internal Upwork bidding tracker for Qualix Solutions — one hosted app, one
 Supabase database, three real accounts (super admin, team lead, bidder).

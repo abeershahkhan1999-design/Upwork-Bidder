@@ -1,4 +1,4 @@
--- Qualix Bid Tracker — seed the team (run LAST, after schema.sql and scout.sql)
+-- Qualix Scout — seed the team (run LAST, after schema.sql and scout.sql)
 --
 -- First create the users in Supabase: Authentication → Users →
 -- Add user → Create new user → enter the email, any password, and tick
