@@ -106,10 +106,11 @@ create policy read_scout_runs on scout_runs for select using (auth.uid() is not 
 alter publication supabase_realtime add table scout_jobs;
 alter publication supabase_realtime add table scout_runs;
 
--- ───────────────────────────── keep the table small: drop jobs older than 14 days
+-- ───────────────────────────── Upwork API terms: no storing their data > 24 hours
+-- Drops jobs first seen more than 24h ago. Scheduled hourly below.
 create or replace function prune_scout() returns void
   language sql security definer set search_path = public as $fn$
-  delete from scout_jobs where published_at < now() - interval '14 days';
+  delete from scout_jobs where first_seen_at < now() - interval '24 hours';
   delete from scout_runs where started_at  < now() - interval '3 days';
 $fn$;
 
@@ -133,6 +134,6 @@ $fn$;
 --   $cron$
 -- );
 --
--- select cron.schedule('upwork-scout-prune', '17 3 * * *', $cron$ select prune_scout(); $cron$);
+-- select cron.schedule('upwork-scout-prune', '7 * * * *', $cron$ select prune_scout(); $cron$);
 --
 -- To stop polling:  select cron.unschedule('upwork-scout-poll');

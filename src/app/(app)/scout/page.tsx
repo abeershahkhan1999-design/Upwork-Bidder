@@ -19,6 +19,10 @@ function requestTime() {
   return Date.now();
 }
 
+function dayAgo() {
+  return new Date(Date.now() - 24 * 3_600_000).toISOString();
+}
+
 export default async function ScoutPage({
   searchParams,
 }: {
@@ -30,7 +34,13 @@ export default async function ScoutPage({
   const canManage = profile.role !== "bidder";
 
   const [jobsRes, searchesRes, runRes] = await Promise.all([
-    supabase.from("scout_jobs").select("*").order("published_at", { ascending: false }).limit(150),
+    // Upwork's API terms forbid keeping their data longer than 24 hours.
+    supabase
+      .from("scout_jobs")
+      .select("*")
+      .gte("first_seen_at", dayAgo())
+      .order("published_at", { ascending: false })
+      .limit(150),
     supabase.from("scout_searches").select("*").order("created_at"),
     supabase.from("scout_runs").select("*").order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);

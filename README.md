@@ -104,6 +104,11 @@ connection.
    sends `CRON_SECRET` automatically. Don't do this on the Hobby plan: it only
    allows daily crons, and a 5-minute schedule fails the deploy.
 
+**24-hour limit:** Upwork's API terms don't allow storing their data for
+more than 24 hours. `prune_scout()` deletes jobs older than that. Schedule it
+hourly with the second `cron.schedule` line in `scout.sql`, and the page only
+shows jobs from the last 24 hours.
+
 **How fast is "in seconds"?** A job shows up within about 5 minutes of being
 posted (the poll interval), then within 1–2 seconds in every open browser. To
 go faster, schedule `pg_cron` every 1–2 minutes and keep active searches
