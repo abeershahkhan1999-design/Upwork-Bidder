@@ -52,7 +52,7 @@ function budgetLabel(j: ScoutJobRow) {
   if (j.hourly_min && j.hourly_max) return `Hourly · ${money(j.hourly_min, j.currency)}–${money(j.hourly_max, j.currency)}/hr`;
   if (j.hourly_min) return `Hourly · ${money(j.hourly_min, j.currency)}+/hr`;
   if (j.hourly_max) return `Hourly · up to ${money(j.hourly_max, j.currency)}/hr`;
-  return "Budget not set";
+  return j.job_type === "hourly" ? "Hourly · no rate" : "Budget not set";
 }
 
 const LEVEL_LABEL: Record<string, string> = {
@@ -341,11 +341,13 @@ function JobCard({
             <span className="tag tag-accent">{budgetLabel(job)}</span>
             {job.experience_level && <span className="tag tag-neutral">{LEVEL_LABEL[job.experience_level] ?? job.experience_level}</span>}
             {job.duration_label && <span className="tag tag-neutral">{job.duration_label}</span>}
-            {job.total_applicants != null && (
+            {job.total_applicants != null ? (
               <span className="tag tag-neutral">
                 {job.total_applicants} proposal{job.total_applicants === 1 ? "" : "s"}
               </span>
-            )}
+            ) : job.proposals_tier ? (
+              <span className="tag tag-neutral">{job.proposals_tier} proposals</span>
+            ) : null}
           </div>
           <a href={job.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
             <h3 style={{ fontSize: 17, lineHeight: 1.3, letterSpacing: "-0.01em" }}>{job.title}</h3>

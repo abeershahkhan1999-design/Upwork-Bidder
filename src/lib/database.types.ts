@@ -58,6 +58,7 @@ export type ScoutJobRow = {
   duration_label: string | null;
   skills: string[];
   total_applicants: number | null;
+  proposals_tier: string | null;
   client_country: string | null;
   client_total_spent: number | null;
   client_total_hires: number | null;
@@ -74,7 +75,7 @@ export type ScoutRunRow = {
   id: number;
   started_at: string;
   finished_at: string | null;
-  trigger: "cron" | "manual";
+  trigger: "cron" | "manual" | "claude";
   searches_run: number;
   jobs_fetched: number;
   jobs_new: number;

@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { searchUpworkJobs, type ScoutJobInsert } from "@/lib/upwork";
+import { parseConnectorJob, searchUpworkJobs, type ScoutJobInsert } from "@/lib/upwork";
 
 export const MAX_ACTIVE_SEARCHES = 10;
 
@@ -14,6 +14,33 @@ export interface ScoutRunResult {
 // One poll: run every active saved search against Upwork, then upsert the
 // results. New rows fire a Supabase Realtime INSERT, which is what makes them
 // pop into every open Scout page within a second or two.
+type Admin = ReturnType<typeof createAdminClient>;
+
+// Upsert jobs, merging search_ids with any earlier matches. Returns how many
+// were new. New rows fire a Realtime INSERT, which is what pops them into
+// open Scout pages.
+async function upsertJobs(admin: Admin, found: { job: ScoutJobInsert; searchIds: Set<string> }[]): Promise<number> {
+  if (!found.length) return 0;
+  const { data: existing, error: exError } = await admin
+    .from("scout_jobs")
+    .select("upwork_id, search_ids")
+    .in("upwork_id", found.map((f) => f.job.upwork_id));
+  if (exError) throw new Error(exError.message);
+  const existingMap = new Map((existing ?? []).map((r) => [r.upwork_id, r.search_ids]));
+
+  const now = new Date().toISOString();
+  const rows = found.map(({ job, searchIds }) => {
+    const prior = existingMap.get(job.upwork_id) ?? [];
+    return { ...job, search_ids: [...new Set([...prior, ...searchIds])], last_seen_at: now };
+  });
+
+  // Insert newest-last so realtime delivers them in posting order.
+  rows.sort((a, b) => a.published_at.localeCompare(b.published_at));
+  const { error: upError } = await admin.from("scout_jobs").upsert(rows, { onConflict: "upwork_id" });
+  if (upError) throw new Error(upError.message);
+  return rows.filter((r) => !existingMap.has(r.upwork_id)).length;
+}
+
 export async function runScout(trigger: "cron" | "manual"): Promise<ScoutRunResult> {
   const admin = createAdminClient();
 
@@ -51,27 +78,7 @@ export async function runScout(trigger: "cron" | "manual"): Promise<ScoutRunResu
 
     result.jobsFetched = found.size;
 
-    if (found.size) {
-      const ids = [...found.keys()];
-      const { data: existing, error: exError } = await admin
-        .from("scout_jobs")
-        .select("upwork_id, search_ids")
-        .in("upwork_id", ids);
-      if (exError) throw new Error(exError.message);
-      const existingMap = new Map((existing ?? []).map((r) => [r.upwork_id, r.search_ids]));
-
-      const now = new Date().toISOString();
-      const rows = [...found.values()].map(({ job, searchIds }) => {
-        const prior = existingMap.get(job.upwork_id) ?? [];
-        return { ...job, search_ids: [...new Set([...prior, ...searchIds])], last_seen_at: now };
-      });
-      result.jobsNew = rows.filter((r) => !existingMap.has(r.upwork_id)).length;
-
-      // Insert new ones newest-last so realtime delivers them in posting order.
-      rows.sort((a, b) => a.published_at.localeCompare(b.published_at));
-      const { error: upError } = await admin.from("scout_jobs").upsert(rows, { onConflict: "upwork_id" });
-      if (upError) throw new Error(upError.message);
-    }
+    result.jobsNew = await upsertJobs(admin, [...found.values()]);
   } catch (e) {
     result.errors.push(e instanceof Error ? e.message : String(e));
   }
@@ -90,4 +97,38 @@ export async function runScout(trigger: "cron" | "manual"): Promise<ScoutRunResu
   }
 
   return result;
+}
+
+// Jobs handed over by the hourly Claude scheduled task, which reads them
+// through Claude's Upwork connector (no Upwork API key needed). Accepts the
+// job objects exactly as the connector's find_jobs returns them.
+export async function ingestConnectorJobs(raw: unknown[]): Promise<{ received: number; saved: number; jobsNew: number; skipped: number }> {
+  const admin = createAdminClient();
+  const { data: run } = await admin.from("scout_runs").insert({ trigger: "claude" }).select("id").single();
+
+  const jobs = raw.map(parseConnectorJob).filter((j): j is ScoutJobInsert => j !== null);
+  // Keep the freshest copy if the same job appears twice.
+  const byId = new Map(jobs.map((j) => [j.upwork_id, j]));
+  let jobsNew = 0;
+  let error: string | null = null;
+  try {
+    jobsNew = await upsertJobs(admin, [...byId.values()].map((job) => ({ job, searchIds: new Set<string>() })));
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+
+  if (run) {
+    await admin
+      .from("scout_runs")
+      .update({
+        finished_at: new Date().toISOString(),
+        searches_run: 1,
+        jobs_fetched: byId.size,
+        jobs_new: jobsNew,
+        error,
+      })
+      .eq("id", run.id);
+  }
+  if (error) throw new Error(error);
+  return { received: raw.length, saved: byId.size, jobsNew, skipped: raw.length - jobs.length };
 }

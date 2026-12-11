@@ -2,9 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/database.types";
 
-// /api/scout/poll is called by the cron timer with no session; it checks
+// /api/scout/poll and /api/scout/ingest are called by timers with no session; they check
 // CRON_SECRET itself.
-const PUBLIC_PATHS = ["/login", "/auth", "/api/scout/poll"];
+const PUBLIC_PATHS = ["/login", "/auth", "/api/scout/poll", "/api/scout/ingest"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

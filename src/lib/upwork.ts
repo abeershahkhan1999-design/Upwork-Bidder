@@ -260,6 +260,7 @@ function toJob(n: SearchNode): ScoutJobInsert {
     duration_label: n.durationLabel,
     skills: (n.skills ?? []).filter((s): s is { name: string; prettyName: string | null } => !!s).map((s) => s.prettyName || s.name),
     total_applicants: n.totalApplicants,
+    proposals_tier: null,
     client_country: n.client?.location?.country ?? null,
     client_total_spent: num(n.client?.totalSpent) ?? 0,
     client_total_hires: n.client?.totalHires ?? null,
@@ -285,4 +286,89 @@ export async function searchUpworkJobs(search: ScoutSearchRow): Promise<ScoutJob
       const hay = `${job.title}\n${job.description}`.toLowerCase();
       return !excludes.some((t) => hay.includes(t));
     });
+}
+
+// ───────────────────────────── jobs from Claude's Upwork connector
+
+const str = (v: unknown, max = 500): string | null =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+const int = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
+
+// "$1,234.56" -> 1234.56
+function parseMoney(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v !== "string") return null;
+  const n = Number(v.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const LEVELS: Record<string, string> = {
+  "entry level": "ENTRY_LEVEL",
+  entry_level: "ENTRY_LEVEL",
+  intermediate: "INTERMEDIATE",
+  expert: "EXPERT",
+};
+
+// Maps one find_jobs result (search or smart_search) to a scout_jobs row.
+// Returns null for anything that isn't a well-formed Upwork job.
+export function parseConnectorJob(raw: unknown): ScoutJobInsert | null {
+  if (!raw || typeof raw !== "object") return null;
+  const j = raw as Record<string, unknown>;
+  const client = (j.client && typeof j.client === "object" ? j.client : {}) as Record<string, unknown>;
+
+  const id = typeof j.id === "number" ? String(j.id) : str(j.id, 40);
+  const title = str(j.title, 300);
+  const rawUrl = str(j.url, 500);
+  if (!id || !/^\d+$/.test(id) || !title || !rawUrl) return null;
+
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.hostname !== "www.upwork.com" || !url.pathname.startsWith("/jobs/")) return null;
+  const ciphertext = url.pathname.match(/~0[0-9a-z]+/i)?.[0] ?? `~02${id}`;
+
+  // Budget: "$420.00" (fixed) or "$27.00–$47.00/hr" (hourly).
+  const budget = str(j.budget, 100) ?? "";
+  const amounts = budget.match(/[0-9][0-9,]*(\.[0-9]+)?/g)?.map((a) => Number(a.replace(/,/g, ""))) ?? [];
+  const jobType = j.job_type === "hourly" || j.job_type === "fixed" ? j.job_type : budget.includes("/hr") ? "hourly" : null;
+  const hourly = jobType === "hourly";
+
+  const description = (str(j.description, 5000) ?? str(j.description_snippet, 5000) ?? "")
+    .replace(/<\/?untrusted_participant_content>/g, "")
+    .trim();
+
+  const published = str(j.published_date, 40) ?? str(j.created_date, 40);
+  const publishedAt = published && !Number.isNaN(Date.parse(published)) ? new Date(published).toISOString() : new Date().toISOString();
+
+  const verification = str(client.verification_status, 40);
+
+  return {
+    upwork_id: id,
+    ciphertext,
+    title,
+    description,
+    url: `https://www.upwork.com${url.pathname}`,
+    job_type: jobType,
+    fixed_budget: !hourly && amounts[0] ? amounts[0] : null,
+    hourly_min: hourly && amounts[0] ? amounts[0] : null,
+    hourly_max: hourly && amounts[1] ? amounts[1] : null,
+    currency: amounts.length ? "USD" : null,
+    experience_level: LEVELS[(str(j.experience_level, 40) ?? "").toLowerCase()] ?? null,
+    category: str(j.category, 120),
+    subcategory: str(j.subcategory, 120),
+    duration_label: str(j.duration, 80),
+    skills: Array.isArray(j.skills) ? j.skills.map((s) => str(s, 80)).filter((s): s is string => !!s).slice(0, 25) : [],
+    total_applicants: int(j.proposal_count),
+    proposals_tier: str(j.proposals_tier, 40),
+    client_country: str(client.country, 80),
+    client_total_spent: parseMoney(client.total_spent) ?? 0,
+    client_total_hires: int(client.total_hires),
+    client_feedback: typeof client.rating === "number" ? Math.min(5, Math.max(0, client.rating)) : null,
+    client_reviews: int(client.total_reviews),
+    client_verified: verification ? verification === "VERIFIED" : null,
+    published_at: publishedAt,
+  };
 }

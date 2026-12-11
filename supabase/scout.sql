@@ -58,6 +58,7 @@ create table scout_jobs (
   duration_label       text,
   skills               text[] not null default '{}',
   total_applicants     integer,
+  proposals_tier       text,               -- e.g. "5 to 10" (from Claude's Upwork connector)
   client_country       text,
   client_total_spent   numeric(14,2),
   client_total_hires   integer,
@@ -76,7 +77,7 @@ create table scout_runs (
   id            bigint generated always as identity primary key,
   started_at    timestamptz not null default now(),
   finished_at   timestamptz,
-  trigger       text not null,             -- 'cron' | 'manual'
+  trigger       text not null,             -- 'cron' | 'manual' | 'claude'
   searches_run  integer not null default 0,
   jobs_fetched  integer not null default 0,
   jobs_new      integer not null default 0,
@@ -137,3 +138,7 @@ $fn$;
 -- select cron.schedule('upwork-scout-prune', '7 * * * *', $cron$ select prune_scout(); $cron$);
 --
 -- To stop polling:  select cron.unschedule('upwork-scout-poll');
+
+-- ───────────────────────────── upgrade: already ran an earlier scout.sql?
+-- Run just this line to add the column the Claude hourly import uses:
+-- alter table scout_jobs add column if not exists proposals_tier text;

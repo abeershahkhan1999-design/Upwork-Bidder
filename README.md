@@ -104,6 +104,13 @@ connection.
    sends `CRON_SECRET` automatically. Don't do this on the Hobby plan: it only
    allows daily crons, and a 5-minute schedule fails the deploy.
 
+**No API key yet? Use Claude's Upwork connector instead.** A Claude
+scheduled task can read new jobs through Claude's Upwork connector every hour
+and hand them to `POST /api/scout/ingest` with `Authorization: Bearer
+<CRON_SECRET>` and body `{"jobs": [...]}` (the `find_jobs` results as
+returned). The jobs land in the same feed. This needs `SUPABASE_SERVICE_ROLE_KEY`
+and `CRON_SECRET` set and `scout.sql` run, but no Upwork API key.
+
 **24-hour limit:** Upwork's API terms don't allow storing their data for
 more than 24 hours. `prune_scout()` deletes jobs older than that. Schedule it
 hourly with the second `cron.schedule` line in `scout.sql`, and the page only
