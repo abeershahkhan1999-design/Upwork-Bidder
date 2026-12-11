@@ -178,6 +178,9 @@ export function ScoutFeed({
   const [live, setLive] = useState<"connecting" | "live" | "offline">("connecting");
   const [alerts, setAlerts] = useState(false);
   const alertsRef = useRef(false);
+  // Jobs picked up by the background check (not realtime): toast + alert once per batch.
+  const [arrival, setArrival] = useState<{ count: number; title: string; key: number } | null>(null);
+  const lastRunIdRef = useRef<number>(Number(initialRun?.id ?? 0));
 
   const [searchFilter, setSearchFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "hourly" | "fixed">("all");
@@ -269,7 +272,12 @@ export function ScoutFeed({
     const fresh = initialJobs.filter((j) => !byId.has(j.upwork_id)).map((j) => j.upwork_id);
     for (const j of initialJobs) byId.set(j.upwork_id, j);
     setJobs([...byId.values()]);
-    if (fresh.length) setLiveIds((prev) => new Set([...prev, ...fresh]));
+    if (fresh.length) {
+      setLiveIds((prev) => new Set([...prev, ...fresh]));
+      const title = initialJobs.find((j) => j.upwork_id === fresh[0])?.title ?? "";
+      setArrival({ count: fresh.length, title, key: (arrival?.key ?? 0) + 1 });
+      setToast({ count: (toast?.count ?? 0) + fresh.length, key: (toast?.key ?? 0) + 1 });
+    }
   }
   if (initialRun !== prevRun) {
     setPrevRun(initialRun);
@@ -320,14 +328,60 @@ export function ScoutFeed({
     };
   }, []);
 
-  // Safety net if realtime isn't enabled: re-read from the server every minute.
   useEffect(() => {
-    if (live === "live") return;
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, 60_000);
-    return () => clearInterval(t);
-  }, [live, router]);
+    if (lastRun?.id) lastRunIdRef.current = Math.max(lastRunIdRef.current, Number(lastRun.id));
+  }, [lastRun]);
+
+  // Background check, whether or not realtime delivers: every 20s (and when
+  // the tab comes back into view) look for a newer sync, then pull its jobs in.
+  useEffect(() => {
+    const supabase = createClient();
+    let busy = false;
+    async function check() {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const { data } = await supabase
+          .from("scout_runs")
+          .select("id")
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const id = Number((data as { id?: number } | null)?.id ?? 0);
+        if (id > lastRunIdRef.current) {
+          lastRunIdRef.current = id;
+          router.refresh();
+        }
+      } finally {
+        busy = false;
+      }
+    }
+    const t = setInterval(check, 20_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [router]);
+
+  // A batch arrived through the background check: same toast and alert as realtime.
+  useEffect(() => {
+    if (!arrival) return;
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 6000);
+    if (alertsRef.current) {
+      chime();
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(arrival.count === 1 ? "New Upwork job" : `${arrival.count} new Upwork jobs`, {
+          body: arrival.title,
+          tag: `batch-${arrival.key}`,
+        });
+      }
+    }
+  }, [arrival]);
 
   async function toggleAlerts() {
     if (alerts) {
@@ -384,7 +438,7 @@ export function ScoutFeed({
     });
   }
 
-  const liveLabel = live === "live" ? "Live" : live === "connecting" ? "Connecting…" : "Refreshing every minute";
+  const liveLabel = live === "live" ? "Live" : live === "connecting" ? "Connecting…" : "Checking every 20s";
   const liveColor = live === "live" ? "var(--color-accent-2)" : live === "connecting" ? "var(--color-neutral-400)" : "#f79009";
 
   return (
