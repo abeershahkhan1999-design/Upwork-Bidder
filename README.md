@@ -1,7 +1,8 @@
 # Qualix Scout
 
-A clean job feed for Qualix Solutions: new Upwork jobs from Maaz Ali's
-account are pushed into the portal and appear on screen instantly. Sign-in
+A clean job feed for Qualix Solutions: the newest Upwork jobs in
+Web, Mobile & Software Dev (whole marketplace, newest first) are pushed into
+the portal and appear on screen instantly. Sign-in
 is by magic link, limited to the team accounts in `profiles`. The visual
 design comes from `design_handoff_bid_tracker/`; the bid-tracking screens
 from that handoff were removed, and their tables in `schema.sql` are unused.
@@ -84,7 +85,8 @@ on its own page.
 - `src/app/(app)/scout/page.tsx` + `src/components/scout-feed.tsx` — the job
   feed (the home page). Realtime from Supabase, filters, sound + desktop alerts.
 - `supabase/ingest.sql` — `ingest_connector_jobs(jsonb)`: the hourly Claude
-  task reads Maaz Ali's newest jobs with Claude's Upwork connector and passes
+  task reads the marketplace's newest jobs (category search, sorted by
+  recency) with Claude's Upwork connector and passes
   them to this function through the Supabase connector. No app secrets needed.
   Run it after `scout.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer

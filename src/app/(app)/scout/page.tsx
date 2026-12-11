@@ -35,7 +35,7 @@ export default async function ScoutPage({
   const profile = await requireProfile();
   const supabase = await createClient();
   // The Upwork API panel only appears once API keys are set on the server.
-  // Until then jobs arrive from Maaz Ali's account through /api/scout/ingest.
+  // Until then jobs arrive from the hourly Claude task (supabase/ingest.sql).
   const canManage = profile.role !== "bidder" && isUpworkConfigured();
 
   const [jobsRes, searchesRes, runRes] = await Promise.all([

@@ -297,7 +297,7 @@ export function ScoutFeed({
             Fresh <span className="gradient-text">Upwork jobs</span>
           </h1>
           <p style={{ margin: "6px 0 0", fontSize: 15, color: "var(--color-neutral-600)" }}>
-            From Maaz Ali’s Upwork account. New jobs arrive every hour and appear here instantly.
+            The newest jobs posted on Upwork in Web, Mobile &amp; Software Dev. New jobs arrive every hour and appear here instantly.
           </p>
         </div>
         <button type="button" className={`btn ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts}>
@@ -443,7 +443,7 @@ export function ScoutFeed({
               <p style={{ margin: 0, fontSize: 14, color: "var(--color-neutral-600)", maxWidth: "42ch" }}>
                 {jobs.length
                   ? "Try removing a filter to see more."
-                  : "New jobs from Maaz Ali’s Upwork account land here every hour. They appear on their own."}
+                  : "The newest Web, Mobile & Software Dev jobs on Upwork land here every hour. They appear on their own."}
               </p>
               {jobs.length > 0 && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters} style={{ marginTop: 4 }}>
