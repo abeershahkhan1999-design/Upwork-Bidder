@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyNewJobs } from "@/lib/notify";
 import { parseConnectorJob, searchUpworkJobs, type ScoutJobInsert } from "@/lib/upwork";
 
 export const MAX_ACTIVE_SEARCHES = 10;
@@ -11,9 +12,6 @@ export interface ScoutRunResult {
   errors: string[];
 }
 
-// One poll: run every active saved search against Upwork, then upsert the
-// results. New rows fire a Supabase Realtime INSERT, which is what makes them
-// pop into every open Scout page within a second or two.
 type Admin = ReturnType<typeof createAdminClient>;
 
 // Upsert jobs, merging search_ids with any earlier matches. Returns how many
@@ -38,9 +36,16 @@ async function upsertJobs(admin: Admin, found: { job: ScoutJobInsert; searchIds:
   rows.sort((a, b) => a.published_at.localeCompare(b.published_at));
   const { error: upError } = await admin.from("scout_jobs").upsert(rows, { onConflict: "upwork_id" });
   if (upError) throw new Error(upError.message);
-  return rows.filter((r) => !existingMap.has(r.upwork_id)).length;
+
+  const fresh = rows.filter((r) => !existingMap.has(r.upwork_id));
+  // Off-portal alerts (Teams, …). Never let a chat outage fail the import.
+  await notifyNewJobs(fresh).catch((e) => console.error("Qualix Scout alert failed", e));
+  return fresh.length;
 }
 
+// One poll: run every active saved search against Upwork, then upsert the
+// results. New rows fire a Supabase Realtime INSERT, which is what makes them
+// pop into every open Scout page within a second or two.
 export async function runScout(trigger: "cron" | "manual"): Promise<ScoutRunResult> {
   const admin = createAdminClient();
 

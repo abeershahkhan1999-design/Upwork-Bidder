@@ -52,11 +52,11 @@ bundle's `README.md` for the full product spec this implements).
   dashboard, review queue, bidder profile, plus the log/edit proposal,
   targets, and connects-reconciliation dialogs as client components under
   `src/components/`.
-- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`, `src/app/api/upwork/*` — the Upwork Scout (OAuth, job search, 5-minute poller).
+- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`, `src/app/api/upwork/*` — Qualix Scout (OAuth, job search, 5-minute poller).
 - `src/app/api/export/route.ts` — CSV export (`?scope=all|month`), BOM-prefixed
   for Excel.
 
-## Upwork Scout (`/scout`)
+## Qualix Scout (`/scout`)
 
 A live feed of new Upwork jobs that match the team's saved searches. A timer
 calls `/api/scout/poll` every 5 minutes; the poller runs each active saved
@@ -110,6 +110,13 @@ and hand them to `POST /api/scout/ingest` with `Authorization: Bearer
 <CRON_SECRET>` and body `{"jobs": [...]}` (the `find_jobs` results as
 returned). The jobs land in the same feed. This needs `SUPABASE_SERVICE_ROLE_KEY`
 and `CRON_SECRET` set and `scout.sql` run, but no Upwork API key.
+
+**Alerts in Microsoft Teams (works while nobody has the portal open):**
+in the Teams channel you want, open **•••** → **Workflows** → *Post to a
+channel when a webhook request is received*, finish the wizard and copy the
+URL it gives you. Set it as `TEAMS_WEBHOOK_URL` (and `APP_URL` to the
+portal's address) in Vercel, then redeploy. Every batch of new jobs is
+posted to the channel as one card, newest first, with a link for each job.
 
 **24-hour limit:** Upwork's API terms don't allow storing their data for
 more than 24 hours. `prune_scout()` deletes jobs older than that. Schedule it
