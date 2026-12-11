@@ -25,13 +25,11 @@ export async function sendMagicLink(
   // Only the three seeded accounts may sign in — check before sending a
   // link so a stranger's address never gets an email, and to show the
   // exact copy the design calls for.
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("email, active")
-    .eq("email", email)
-    .maybeSingle();
+  // RLS hides profiles from signed-out visitors, so ask the database a
+  // yes/no question instead (team_email_allowed is security definer).
+  const { data: allowed } = await supabase.rpc("team_email_allowed", { p_email: email });
 
-  if (!profile || !profile.active) {
+  if (!allowed) {
     return { status: "error", message: "That address isn't on the Qualix team." };
   }
 

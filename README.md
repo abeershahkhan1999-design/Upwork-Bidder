@@ -55,7 +55,12 @@ region near the team, e.g. Mumbai or Singapore, and save the DB password):
    `<a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Sign in to Qualix</a>`.
    The app verifies `token_hash` at `/auth/confirm`, so the default link
    won't sign anyone in.
-6. **Project Settings → API:** copy the Project URL, the `anon` public key
+6. **Authentication → Emails → SMTP Settings:** connect your own email
+   sender, e.g. [Resend](https://resend.com/docs/send-with-supabase-smtp)
+   (free tier) on `qualixsolutions.com`. Supabase's built-in email only
+   sends to members of your Supabase organization, a few per hour, so
+   magic links to the rest of the team fail without this.
+7. **Project Settings → API:** copy the Project URL, the `anon` public key
    and the `service_role` key (keep that one secret).
 
 **Vercel** ([vercel.com/new](https://vercel.com/new)):

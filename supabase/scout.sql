@@ -114,6 +114,8 @@ create or replace function prune_scout() returns void
   delete from scout_jobs where first_seen_at < now() - interval '24 hours';
   delete from scout_runs where started_at  < now() - interval '3 days';
 $fn$;
+-- Only the server (service role) / pg_cron prunes the job feed.
+revoke all on function prune_scout() from public, anon, authenticated;
 
 -- ───────────────────────────── the 5-minute timer (see README → "Upwork Scout")
 -- Enable the pg_cron and pg_net extensions first (Database → Extensions), then

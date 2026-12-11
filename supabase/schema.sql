@@ -91,7 +91,7 @@ create table connects_imports (
 
 -- ───────────────────────────── keep updated_at honest
 create or replace function touch_updated_at() returns trigger
-  language plpgsql as $fn$
+  language plpgsql set search_path = public as $fn$
 begin
   new.updated_at = now();
   return new;
@@ -183,6 +183,22 @@ begin
           auth.uid());
 end;
 $fn$;
+
+-- ───────────────────────────── login check
+-- The sign-in page runs before anyone is authenticated, and RLS hides
+-- profiles from anon. This answers only "is this an active team email?".
+create or replace function team_email_allowed(p_email text) returns boolean
+  language sql stable security definer set search_path = public as $fn$
+  select exists (select 1 from profiles where email = lower(trim(p_email)) and active);
+$fn$;
+revoke all on function team_email_allowed(text) from public;
+grant execute on function team_email_allowed(text) to anon, authenticated;
+
+-- ───────────────────────────── internal helpers: not callable when signed out
+revoke all on function current_role_of() from public, anon;
+grant execute on function current_role_of() to authenticated;
+revoke all on function apply_connects_refunds(uuid, text, jsonb, integer, text) from public, anon;
+grant execute on function apply_connects_refunds(uuid, text, jsonb, integer, text) to authenticated;
 
 -- ───────────────────────────── seed
 -- Invite the three users in Supabase Auth first, then map their auth ids here.

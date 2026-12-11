@@ -312,6 +312,10 @@ export interface Database {
         Args: Record<string, never>;
         Returns: UserRole;
       };
+      team_email_allowed: {
+        Args: { p_email: string };
+        Returns: boolean;
+      };
       prune_scout: {
         Args: Record<string, never>;
         Returns: undefined;
