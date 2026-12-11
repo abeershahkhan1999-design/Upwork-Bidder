@@ -298,6 +298,14 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      scout_claim_refresh: {
+        Args: { p_cooldown_seconds?: number };
+        Returns: number;
+      };
+      scout_release_refresh: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
       apply_connects_refunds: {
         Args: {
           p_bidder: string;

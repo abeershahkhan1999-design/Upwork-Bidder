@@ -1067,6 +1067,38 @@ a:hover > .job-title {
   }
 }
 
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.btn-refresh:disabled {
+  opacity: 1;
+  cursor: progress;
+  color: var(--color-accent-700);
+  border-color: var(--color-accent-300);
+  background: var(--color-accent-100);
+}
+.spinning {
+  animation: refresh-spin 0.9s linear infinite;
+}
+@keyframes refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.refresh-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.refresh-note:not(.warn-note) {
+  background: var(--color-accent-100);
+  border-color: var(--color-accent-300);
+  color: var(--color-accent-800);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

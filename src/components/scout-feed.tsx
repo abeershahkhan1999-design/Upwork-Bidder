@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Inbox,
   MapPin,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -22,6 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { refreshJobs } from "@/app/actions/refresh";
 import type { ScoutJobRow, ScoutRunRow } from "@/lib/database.types";
 
 export interface ScoutSearchChip {
@@ -143,6 +145,42 @@ export function ScoutFeed({
   const [sort, setSort] = useState<"newest" | "budget">("newest");
   const [toast, setToast] = useState<{ count: number; key: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // "Refresh jobs": starts the Claude sync task; done when its run row lands.
+  const [refreshing, setRefreshing] = useState<{ afterRunId: number } | null>(null);
+  const [refreshNote, setRefreshNote] = useState<{ text: string; ok: boolean } | null>(null);
+  const [starting, startRefresh] = useTransition();
+  const refreshRef = useRef<{ afterRunId: number } | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showNote(text: string, ok: boolean, ms = 8000) {
+    setRefreshNote({ text, ok });
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setRefreshNote(null), ms);
+  }
+
+  function onRefresh() {
+    startRefresh(async () => {
+      const res = await refreshJobs();
+      if (res.ok) {
+        const pending = { afterRunId: lastRun?.id ?? 0 };
+        refreshRef.current = pending;
+        setRefreshing(pending);
+        showNote("Claude is fetching the newest jobs from Upwork. They’ll appear here in a minute or two.", true, 15000);
+      } else {
+        showNote(res.message, false);
+      }
+    });
+  }
+
+  // Give up waiting after 6 minutes; the jobs still arrive whenever the run saves them.
+  useEffect(() => {
+    if (!refreshing) return;
+    const t = setTimeout(() => {
+      refreshRef.current = null;
+      setRefreshing(null);
+    }, 6 * 60_000);
+    return () => clearTimeout(t);
+  }, [refreshing]);
 
   // A router.refresh() hands us a fresh server list — merge it in without
   // dropping jobs that arrived over realtime in the meantime.
@@ -191,6 +229,19 @@ export function ScoutFeed({
       .on("postgres_changes", { event: "*", schema: "public", table: "scout_runs" }, (payload) => {
         const run = payload.new as ScoutRunRow;
         if (run?.id) setLastRun((prev) => (!prev || run.id >= prev.id ? run : prev));
+        const pending = refreshRef.current;
+        if (run?.id && pending && run.id > pending.afterRunId) {
+          refreshRef.current = null;
+          setRefreshing(null);
+          setRefreshNote({
+            text: run.error
+              ? `Refresh finished with a problem: ${run.error}`
+              : `Refresh done: ${run.jobs_new} new job${run.jobs_new === 1 ? "" : "s"}.`,
+            ok: !run.error,
+          });
+          if (noteTimer.current) clearTimeout(noteTimer.current);
+          noteTimer.current = setTimeout(() => setRefreshNote(null), 8000);
+        }
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") setLive("live");
@@ -300,11 +351,34 @@ export function ScoutFeed({
             The newest jobs posted on Upwork in Web, Mobile &amp; Software Dev. New jobs arrive every hour and appear here instantly.
           </p>
         </div>
-        <button type="button" className={`btn ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts}>
-          {alerts ? <Bell size={16} /> : <BellOff size={16} />}
-          {alerts ? "Alerts on" : "Turn on alerts"}
-        </button>
+        <div className="head-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-refresh"
+            onClick={onRefresh}
+            disabled={starting || refreshing !== null}
+            aria-busy={starting || refreshing !== null}
+          >
+            <RefreshCw size={16} className={starting || refreshing ? "spinning" : undefined} />
+            {starting ? "Starting…" : refreshing ? "Fetching jobs…" : "Refresh jobs"}
+          </button>
+          <button type="button" className={`btn ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts}>
+            {alerts ? <Bell size={16} /> : <BellOff size={16} />}
+            {alerts ? "Alerts on" : "Turn on alerts"}
+          </button>
+        </div>
       </div>
+
+      {refreshNote && (
+        <div
+          role="status"
+          className={`card rise refresh-note${refreshNote.ok ? "" : " warn-note"}`}
+          style={{ padding: "var(--space-3) var(--space-5)", fontSize: 14, marginBottom: "var(--space-5)" }}
+        >
+          {refreshNote.ok ? <Sparkles size={15} /> : null}
+          {refreshNote.text}
+        </div>
+      )}
 
       {/* ── stats */}
       <div className="stats">

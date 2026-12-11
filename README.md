@@ -89,6 +89,13 @@ on its own page.
   recency) with Claude's Upwork connector and passes
   them to this function through the Supabase connector. No app secrets needed.
   Run it after `scout.sql`.
+- `supabase/refresh.sql` + `src/app/actions/refresh.ts` — the **Refresh jobs**
+  button. It starts the Claude sync task through its API trigger, so new jobs
+  arrive in a minute or two without waiting for the hour. One shared 3-minute
+  cooldown for the whole team. Setup: in Claude → Scheduled tasks, edit the
+  "Qualix Scout" sync task, add an **API** trigger and click Generate token
+  (shown once). Put it in Vercel as `CLAUDE_ROUTINE_TOKEN` (and
+  `CLAUDE_ROUTINE_ID` if the task id ever changes), then redeploy.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,
