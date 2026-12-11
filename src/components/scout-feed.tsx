@@ -89,28 +89,70 @@ const LEVEL_LABEL: Record<string, string> = {
   EXPERT: "Expert",
 };
 
-// Short two-tone chime, no audio file needed.
-function chime() {
+// Little synth tunes, no audio files needed.
+function playNotes(freqs: number[], step = 0.14, length = 0.25, volume = 0.18, type: OscillatorType = "sine") {
   try {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new Ctx();
-    [880, 1320].forEach((freq, i) => {
+    freqs.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
+      osc.type = type;
       osc.frequency.value = freq;
       osc.connect(gain);
       gain.connect(ctx.destination);
-      const t = ctx.currentTime + i * 0.14;
+      const t = ctx.currentTime + i * step;
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      gain.gain.exponentialRampToValueAtTime(volume, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
       osc.start(t);
-      osc.stop(t + 0.3);
+      osc.stop(t + length + 0.05);
     });
-    setTimeout(() => ctx.close(), 800);
+    setTimeout(() => ctx.close(), (freqs.length * step + length) * 1000 + 300);
   } catch {
     // Audio blocked until the user interacts with the page — fine.
   }
+}
+
+// New job: short two-tone chime.
+function chime() {
+  playNotes([880, 1320]);
+}
+
+// Refresh started: soft rising blip.
+function startSound() {
+  playNotes([523.25, 659.25], 0.09, 0.16, 0.12, "triangle");
+}
+
+// Refresh done: bright C-major arpeggio (C5 E5 G5 C6).
+function doneSound() {
+  playNotes([523.25, 659.25, 783.99, 1046.5], 0.11, 0.42, 0.2, "triangle");
+}
+
+// Refresh failed: two low notes going down.
+function failSound() {
+  playNotes([392, 293.66], 0.16, 0.3, 0.16, "triangle");
+}
+
+type RefreshState =
+  | { phase: "running"; afterRunId: number; startedAt: number }
+  | { phase: "done"; jobsNew: number; error: string | null }
+  | { phase: "slow" }
+  | { phase: "failed"; message: string };
+
+const REFRESH_POLL_MS = 5_000;
+const REFRESH_SLOW_MS = 5 * 60_000;
+
+function refreshStep(elapsedMs: number) {
+  if (elapsedMs < 12_000) return "Starting Claude…";
+  if (elapsedMs < 60_000) return "Searching Upwork for the newest jobs…";
+  if (elapsedMs < 150_000) return "Saving new jobs to the portal…";
+  return "Almost there, finishing up…";
+}
+
+function clock(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 // ───────────────────────────── feed
@@ -145,54 +187,93 @@ export function ScoutFeed({
   const [sort, setSort] = useState<"newest" | "budget">("newest");
   const [toast, setToast] = useState<{ count: number; key: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // "Refresh jobs": starts the Claude sync task; done when its run row lands.
-  const [refreshing, setRefreshing] = useState<{ afterRunId: number } | null>(null);
-  const [refreshNote, setRefreshNote] = useState<{ text: string; ok: boolean } | null>(null);
+  // "Refresh jobs": starts the Claude sync task; done when its run row lands
+  // (seen over realtime, or by checking scout_runs every few seconds).
+  const [refresh, setRefresh] = useState<RefreshState | null>(null);
   const [starting, startRefresh] = useTransition();
-  const refreshRef = useRef<{ afterRunId: number } | null>(null);
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const running = refresh?.phase === "running";
 
-  function showNote(text: string, ok: boolean, ms = 8000) {
-    setRefreshNote({ text, ok });
-    if (noteTimer.current) clearTimeout(noteTimer.current);
-    noteTimer.current = setTimeout(() => setRefreshNote(null), ms);
+  function clearRefreshLater(ms: number) {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => setRefresh(null), ms);
   }
 
   function onRefresh() {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    const afterRunId = lastRun?.id ?? 0;
     startRefresh(async () => {
       const res = await refreshJobs();
       if (res.ok) {
-        const pending = { afterRunId: lastRun?.id ?? 0 };
-        refreshRef.current = pending;
-        setRefreshing(pending);
-        showNote("Claude is fetching the newest jobs from Upwork. They’ll appear here in a minute or two.", true, 15000);
+        startSound();
+        setElapsed(0);
+        setRefresh({ phase: "running", afterRunId, startedAt: Date.now() });
       } else {
-        showNote(res.message, false);
+        failSound();
+        setRefresh({ phase: "failed", message: res.message });
+        clearRefreshLater(10_000);
       }
     });
   }
 
-  // Give up waiting after 6 minutes; the jobs still arrive whenever the run saves them.
+  // The run has saved its jobs once a newer scout_runs row exists.
+  if (refresh?.phase === "running" && lastRun && Number(lastRun.id) > refresh.afterRunId) {
+    setRefresh({ phase: "done", jobsNew: lastRun.jobs_new, error: lastRun.error });
+    setSort("newest");
+  }
+
+  // While running: tick the timer, check for the finished run, and give up waiting after 5 min.
   useEffect(() => {
-    if (!refreshing) return;
-    const t = setTimeout(() => {
-      refreshRef.current = null;
-      setRefreshing(null);
-    }, 6 * 60_000);
-    return () => clearTimeout(t);
-  }, [refreshing]);
+    if (refresh?.phase !== "running") return;
+    const { startedAt } = refresh;
+    const supabase = createClient();
+    const tick = setInterval(() => {
+      const ms = Date.now() - startedAt;
+      setElapsed(ms);
+      if (ms > REFRESH_SLOW_MS) setRefresh({ phase: "slow" });
+    }, 1000);
+    const poll = setInterval(async () => {
+      const { data } = await supabase
+        .from("scout_runs")
+        .select("*")
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const run = data as ScoutRunRow | null;
+      if (run?.id) setLastRun((prev) => (!prev || Number(run.id) >= Number(prev.id) ? run : prev));
+    }, REFRESH_POLL_MS);
+    return () => {
+      clearInterval(tick);
+      clearInterval(poll);
+    };
+  }, [refresh]);
+
+  // Finished: play the done tune, pull the new jobs in, then fade the panel out.
+  const phase = refresh?.phase;
+  useEffect(() => {
+    if (phase === "done") {
+      doneSound();
+      router.refresh();
+      clearRefreshLater(12_000);
+    } else if (phase === "slow") {
+      clearRefreshLater(15_000);
+    }
+  }, [phase, router]);
 
   // A router.refresh() hands us a fresh server list — merge it in without
   // dropping jobs that arrived over realtime in the meantime.
   if (initialJobs !== prevInitial) {
     setPrevInitial(initialJobs);
     const byId = new Map(jobs.map((j) => [j.upwork_id, j]));
+    const fresh = initialJobs.filter((j) => !byId.has(j.upwork_id)).map((j) => j.upwork_id);
     for (const j of initialJobs) byId.set(j.upwork_id, j);
     setJobs([...byId.values()]);
+    if (fresh.length) setLiveIds((prev) => new Set([...prev, ...fresh]));
   }
   if (initialRun !== prevRun) {
     setPrevRun(initialRun);
-    if (initialRun && (!lastRun || initialRun.id >= lastRun.id)) setLastRun(initialRun);
+    if (initialRun && (!lastRun || Number(initialRun.id) >= Number(lastRun.id))) setLastRun(initialRun);
   }
 
   useEffect(() => {
@@ -228,20 +309,7 @@ export function ScoutFeed({
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "scout_runs" }, (payload) => {
         const run = payload.new as ScoutRunRow;
-        if (run?.id) setLastRun((prev) => (!prev || run.id >= prev.id ? run : prev));
-        const pending = refreshRef.current;
-        if (run?.id && pending && run.id > pending.afterRunId) {
-          refreshRef.current = null;
-          setRefreshing(null);
-          setRefreshNote({
-            text: run.error
-              ? `Refresh finished with a problem: ${run.error}`
-              : `Refresh done: ${run.jobs_new} new job${run.jobs_new === 1 ? "" : "s"}.`,
-            ok: !run.error,
-          });
-          if (noteTimer.current) clearTimeout(noteTimer.current);
-          noteTimer.current = setTimeout(() => setRefreshNote(null), 8000);
-        }
+        if (run?.id) setLastRun((prev) => (!prev || Number(run.id) >= Number(prev.id) ? run : prev));
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") setLive("live");
@@ -356,11 +424,11 @@ export function ScoutFeed({
             type="button"
             className="btn btn-secondary btn-refresh"
             onClick={onRefresh}
-            disabled={starting || refreshing !== null}
-            aria-busy={starting || refreshing !== null}
+            disabled={starting || running}
+            aria-busy={starting || running}
           >
-            <RefreshCw size={16} className={starting || refreshing ? "spinning" : undefined} />
-            {starting ? "Starting…" : refreshing ? "Fetching jobs…" : "Refresh jobs"}
+            <RefreshCw size={16} className={starting || running ? "spinning" : undefined} />
+            {starting ? "Starting…" : running ? `Fetching… ${clock(elapsed)}` : "Refresh jobs"}
           </button>
           <button type="button" className={`btn ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts}>
             {alerts ? <Bell size={16} /> : <BellOff size={16} />}
@@ -369,16 +437,7 @@ export function ScoutFeed({
         </div>
       </div>
 
-      {refreshNote && (
-        <div
-          role="status"
-          className={`card rise refresh-note${refreshNote.ok ? "" : " warn-note"}`}
-          style={{ padding: "var(--space-3) var(--space-5)", fontSize: 14, marginBottom: "var(--space-5)" }}
-        >
-          {refreshNote.ok ? <Sparkles size={15} /> : null}
-          {refreshNote.text}
-        </div>
-      )}
+      {refresh && <RefreshPanel state={refresh} elapsed={elapsed} onClose={() => setRefresh(null)} />}
 
       {/* ── stats */}
       <div className="stats">
@@ -749,5 +808,86 @@ function CountUp({ value, suffix = "" }: { value: number; suffix?: string }) {
       {shown}
       {suffix}
     </span>
+  );
+}
+
+// ───────────────────────────── refresh progress / result panel
+
+function RefreshPanel({ state, elapsed, onClose }: { state: RefreshState; elapsed: number; onClose: () => void }) {
+  if (state.phase === "running") {
+    // Eases toward 95% over ~2 minutes; jumps to 100% when the run lands.
+    const pct = Math.min(95, Math.round(100 * (1 - Math.exp(-elapsed / 60_000))));
+    return (
+      <div className="card refresh-panel refresh-panel--running rise" role="status" aria-live="polite">
+        <div className="refresh-row">
+          <span className="refresh-orb" aria-hidden>
+            <RefreshCw size={16} className="spinning" />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="refresh-title">{refreshStep(elapsed)}</div>
+            <div className="refresh-sub">Usually takes 1–2 minutes. You can keep browsing.</div>
+          </div>
+          <span className="refresh-clock">{clock(elapsed)}</span>
+        </div>
+        <div className="refresh-bar" aria-hidden>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (state.phase === "done") {
+    const ok = !state.error;
+    return (
+      <div className={`card refresh-panel rise ${ok ? "refresh-panel--done" : "warn-note"}`} role="status" aria-live="polite">
+        <div className="refresh-row">
+          <span className="refresh-orb refresh-orb--done" aria-hidden>
+            <Check size={18} strokeWidth={3} />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="refresh-title">
+              {ok
+                ? state.jobsNew > 0
+                  ? `Done! ${state.jobsNew} new job${state.jobsNew === 1 ? "" : "s"} added`
+                  : "Done! You’re up to date"
+                : "Refresh finished with a problem"}
+            </div>
+            <div className="refresh-sub">
+              {ok
+                ? state.jobsNew > 0
+                  ? "They’re at the top of the list, marked New."
+                  : "No new jobs were posted since the last sync."
+                : state.error}
+            </div>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        {ok && (
+          <div className="refresh-bar refresh-bar--full" aria-hidden>
+            <span style={{ width: "100%" }} />
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="card refresh-panel warn-note rise" role="status" aria-live="polite">
+      <div className="refresh-row">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="refresh-title">
+            {state.phase === "slow" ? "Claude is taking longer than usual" : "Couldn’t refresh"}
+          </div>
+          <div className="refresh-sub">
+            {state.phase === "slow"
+              ? "New jobs will still appear here on their own when it finishes."
+              : state.message}
+          </div>
+        </div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
   );
 }
