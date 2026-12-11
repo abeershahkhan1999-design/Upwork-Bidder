@@ -141,6 +141,8 @@ export function ScoutFeed({
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [levels, setLevels] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<"newest" | "budget">("newest");
+  const [toast, setToast] = useState<{ count: number; key: number } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A router.refresh() hands us a fresh server list — merge it in without
   // dropping jobs that arrived over realtime in the meantime.
@@ -171,6 +173,9 @@ export function ScoutFeed({
         setJobs((prev) => [job, ...prev.filter((j) => j.upwork_id !== job.upwork_id)]);
         setLiveIds((prev) => new Set(prev).add(job.upwork_id));
         setNow(Date.now());
+        setToast((prev) => ({ count: (prev?.count ?? 0) + 1, key: Date.now() }));
+        if (toastTimer.current) clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => setToast(null), 6000);
         if (alertsRef.current) {
           chime();
           if ("Notification" in window && Notification.permission === "granted") {
@@ -265,6 +270,22 @@ export function ScoutFeed({
 
   return (
     <div>
+      {toast && (
+        <button
+          key={toast.key}
+          type="button"
+          className="toast"
+          onClick={() => {
+            setToast(null);
+            setSort("newest");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
+          <Sparkles size={15} />
+          {toast.count} new job{toast.count === 1 ? "" : "s"} just arrived
+        </button>
+      )}
+
       {/* ── page head */}
       <div className="page-head rise">
         <div>
@@ -293,7 +314,7 @@ export function ScoutFeed({
           tint="var(--color-accent-200)"
           color="var(--color-accent)"
           label="Jobs in feed"
-          value={String(jobs.length)}
+          value={<CountUp value={jobs.length} />}
           sub="last 24 hours"
         />
         <Stat
@@ -302,7 +323,7 @@ export function ScoutFeed({
           tint="var(--color-accent-2-200)"
           color="var(--color-accent-2-600)"
           label="Posted last hour"
-          value={String(lastHour)}
+          value={<CountUp value={lastHour} />}
           sub={lastHour ? "move fast on these" : "quiet hour"}
         />
         <Stat
@@ -311,7 +332,7 @@ export function ScoutFeed({
           tint="#f4ebff"
           color="#7f56d9"
           label="Payment verified"
-          value={jobs.length ? `${Math.round((verifiedCount / jobs.length) * 100)}%` : "—"}
+          value={jobs.length ? <CountUp value={Math.round((verifiedCount / jobs.length) * 100)} suffix="%" /> : "—"}
           sub={`${verifiedCount} of ${jobs.length} clients`}
         />
         <Stat
@@ -431,7 +452,10 @@ export function ScoutFeed({
               )}
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <div
+              key={`${typeFilter}|${verifiedOnly}|${[...levels].join(",")}|${searchFilter}|${sort}`}
+              style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}
+            >
               {visible.map((j, i) => (
                 <JobCard
                   key={j.upwork_id}
@@ -463,7 +487,7 @@ function Stat({
   tint: string;
   color: string;
   label: string;
-  value: string;
+  value: React.ReactNode;
   sub: string;
   delay: number;
 }) {
@@ -532,9 +556,9 @@ function JobCard({
             aria-label="Copy job link"
             title={copied ? "Copied" : "Copy link"}
           >
-            {copied ? <Check size={15} /> : <Copy size={15} />}
+            {copied ? <Check size={15} className="pop-in" /> : <Copy size={15} />}
           </button>
-          <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">
+          <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm btn-go">
             Open on Upwork <ExternalLink size={13} />
           </a>
         </div>
@@ -582,8 +606,8 @@ function JobCard({
               </span>
             ) : null
           )}
-          {job.skills.slice(0, 8).map((s) => (
-            <span key={s} className="chip">
+          {job.skills.slice(0, 8).map((s, i) => (
+            <span key={s} className="chip chip-pop" style={{ animationDelay: `${delay + 150 + i * 40}ms` }}>
               {s}
             </span>
           ))}
@@ -621,5 +645,35 @@ function JobCard({
         )}
       </div>
     </article>
+  );
+}
+
+// Counts up from 0 (first render) or the previous value to the new one.
+function CountUp({ value, suffix = "" }: { value: number; suffix?: string }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
+    const begin = from.current;
+    const duration = reduce ? 0 : 900;
+    let raf = 0;
+    const step = (t: number) => {
+      const p = duration ? Math.min(1, (t - start) / duration) : 1;
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(Math.round(begin + (value - begin) * eased));
+      if (p < 1) raf = requestAnimationFrame(step);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+
+  return (
+    <span style={{ fontVariantNumeric: "tabular-nums" }}>
+      {shown}
+      {suffix}
+    </span>
   );
 }
