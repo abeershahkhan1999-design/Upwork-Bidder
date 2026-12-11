@@ -1,4 +1,5 @@
 import { LogOut } from "lucide-react";
+import { Logo } from "@/components/logo";
 import { signOut } from "@/app/actions/auth";
 import { ROLE_LABELS } from "@/lib/roles";
 import type { UserRole } from "@/lib/database.types";
@@ -11,14 +12,8 @@ export function Header({
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <a href="/scout" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
-          <div className="logo-mark">Q</div>
-          <div style={{ lineHeight: 1.15 }}>
-            <div style={{ fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: 16, letterSpacing: "-0.02em" }}>
-              Qualix Scout
-            </div>
-            <div style={{ fontSize: 12, color: "var(--color-neutral-500)" }}>Qualix Solutions</div>
-          </div>
+        <a href="/scout" style={{ textDecoration: "none" }} aria-label="Qualix Scout home">
+          <Logo />
         </a>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" }}>

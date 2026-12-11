@@ -15,7 +15,7 @@ const figtree = Figtree({
 
 export const metadata: Metadata = {
   title: "Qualix Scout",
-  description: "Qualix Scout — Upwork jobs and bid tracking for Qualix Solutions",
+  description: "Qualix Scout — fresh Upwork jobs for the Qualix team",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
