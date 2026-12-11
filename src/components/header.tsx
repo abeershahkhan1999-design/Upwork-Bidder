@@ -20,8 +20,12 @@ export function Header({
 
   const tabs: { href: string; label: string }[] =
     profile.role === "bidder"
-      ? [{ href: "/bidder", label: "My proposals" }]
+      ? [
+          { href: "/scout", label: "Job scout" },
+          { href: "/bidder", label: "My proposals" },
+        ]
       : [
+          { href: "/scout", label: "Job scout" },
           { href: "/dashboard", label: "Dashboard" },
           { href: "/bidder", label: "Bidders" },
           { href: "/review", label: "Review queue" },
@@ -111,6 +115,7 @@ export function Header({
           })}
         </nav>
 
+        {!pathname.startsWith("/scout") && (
         <div
           style={{
             display: "flex",
@@ -130,6 +135,7 @@ export function Header({
             ›
           </Link>
         </div>
+        )}
 
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto" }}>
           <div

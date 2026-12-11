@@ -9,6 +9,78 @@ export type ProposalStatus =
   | "interview"
   | "hired";
 
+// ───────────── Upwork Scout (supabase/scout.sql)
+export type ScoutJobType = "any" | "hourly" | "fixed";
+export type ScoutExperience = "any" | "ENTRY_LEVEL" | "INTERMEDIATE" | "EXPERT";
+
+export type UpworkConnectionRow = {
+  id: number;
+  access_token: string;
+  refresh_token: string;
+  expires_at: string;
+  connected_by: string | null;
+  connected_at: string;
+  updated_at: string;
+}
+
+export type ScoutSearchRow = {
+  id: string;
+  name: string;
+  query: string | null;
+  skills: string | null;
+  exclude_terms: string | null;
+  job_type: ScoutJobType;
+  experience_level: ScoutExperience;
+  min_fixed_budget: number | null;
+  min_hourly_rate: number | null;
+  max_proposals: number | null;
+  verified_payment_only: boolean;
+  active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ScoutJobRow = {
+  upwork_id: string;
+  ciphertext: string;
+  title: string;
+  description: string;
+  url: string;
+  job_type: "hourly" | "fixed" | null;
+  fixed_budget: number | null;
+  hourly_min: number | null;
+  hourly_max: number | null;
+  currency: string | null;
+  experience_level: string | null;
+  category: string | null;
+  subcategory: string | null;
+  duration_label: string | null;
+  skills: string[];
+  total_applicants: number | null;
+  client_country: string | null;
+  client_total_spent: number | null;
+  client_total_hires: number | null;
+  client_feedback: number | null;
+  client_reviews: number | null;
+  client_verified: boolean | null;
+  published_at: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  search_ids: string[];
+}
+
+export type ScoutRunRow = {
+  id: number;
+  started_at: string;
+  finished_at: string | null;
+  trigger: "cron" | "manual";
+  searches_run: number;
+  jobs_fetched: number;
+  jobs_new: number;
+  error: string | null;
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -195,6 +267,33 @@ export interface Database {
         }>;
         Relationships: [];
       };
+      upwork_connection: {
+        Row: UpworkConnectionRow;
+        Insert: Omit<UpworkConnectionRow, "connected_at" | "updated_at"> &
+          Partial<Pick<UpworkConnectionRow, "connected_at" | "updated_at">>;
+        Update: Partial<UpworkConnectionRow>;
+        Relationships: [];
+      };
+      scout_searches: {
+        Row: ScoutSearchRow;
+        Insert: Omit<ScoutSearchRow, "id" | "created_at" | "updated_at"> &
+          Partial<Pick<ScoutSearchRow, "id" | "created_at" | "updated_at">>;
+        Update: Partial<ScoutSearchRow>;
+        Relationships: [];
+      };
+      scout_jobs: {
+        Row: ScoutJobRow;
+        Insert: Omit<ScoutJobRow, "first_seen_at" | "last_seen_at"> &
+          Partial<Pick<ScoutJobRow, "first_seen_at" | "last_seen_at">>;
+        Update: Partial<ScoutJobRow>;
+        Relationships: [];
+      };
+      scout_runs: {
+        Row: ScoutRunRow;
+        Insert: Partial<Omit<ScoutRunRow, "id">> & Pick<ScoutRunRow, "trigger">;
+        Update: Partial<Omit<ScoutRunRow, "id">>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -212,10 +311,16 @@ export interface Database {
         Args: Record<string, never>;
         Returns: UserRole;
       };
+      prune_scout: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
     };
     Enums: {
       user_role: UserRole;
       proposal_status: ProposalStatus;
+      scout_job_type: ScoutJobType;
+      scout_experience: ScoutExperience;
     };
     CompositeTypes: Record<string, never>;
   };

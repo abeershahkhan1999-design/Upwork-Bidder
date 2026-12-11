@@ -52,8 +52,62 @@ bundle's `README.md` for the full product spec this implements).
   dashboard, review queue, bidder profile, plus the log/edit proposal,
   targets, and connects-reconciliation dialogs as client components under
   `src/components/`.
+- `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`, `src/app/api/upwork/*` — the Upwork Scout (OAuth, job search, 5-minute poller).
 - `src/app/api/export/route.ts` — CSV export (`?scope=all|month`), BOM-prefixed
   for Excel.
+
+## Upwork Scout (`/scout`)
+
+A live feed of new Upwork jobs that match the team's saved searches. A timer
+calls `/api/scout/poll` every 5 minutes; the poller runs each active saved
+search against Upwork's official GraphQL API (`marketplaceJobPostingsSearch`,
+newest first, posted in the last day) and upserts the results into
+`scout_jobs`. New rows reach every open Scout page through Supabase Realtime
+within a second or two, with optional sound and desktop alerts. Everyone on the
+team sees the feed. Admins and leads manage the searches and the Upwork
+connection.
+
+**What you need:**
+
+| Piece | Why | Where |
+|---|---|---|
+| Upwork API key (OAuth 2.0) | The only sanctioned way to read job postings. Upwork's RSS feeds were retired in 2024, and scraping breaks their terms. | [upwork.com/developer/keys/apply](https://www.upwork.com/developer/keys/apply) |
+| Supabase service-role key | Lets the poller write jobs and store the Upwork tokens (RLS blocks normal users) | Supabase → Project Settings → API |
+| Supabase `pg_cron` + `pg_net` | The 5-minute timer, free on every Supabase plan | Supabase → Database → Extensions |
+| Supabase Realtime | Pushes new jobs to open browsers instantly | Enabled by `scout.sql` |
+
+**Setup:**
+
+1. **Apply for an Upwork API key** at the link above. Choose key type
+   *OAuth 2.0*, set the Callback URL to
+   `https://<your-app>/api/upwork/callback`, and ask for the *Read marketplace
+   Job Postings* permission. Upwork reviews requests by hand, so approval
+   can take days.
+2. **Run `supabase/scout.sql`** in the Supabase SQL editor, after `schema.sql`.
+3. **Set the env vars** from `.env.local.example` (`SUPABASE_SERVICE_ROLE_KEY`,
+   `UPWORK_CLIENT_ID`, `UPWORK_CLIENT_SECRET`, `UPWORK_REDIRECT_URI`,
+   `CRON_SECRET`) locally and in Vercel → Project → Settings → Environment
+   Variables, then redeploy.
+4. **Connect Upwork:** sign in as an admin or lead, open **Job scout** and
+   click **Connect Upwork**. Approve access on Upwork. Tokens are stored
+   server-side in `upwork_connection` and refreshed automatically. The refresh
+   token expires after 2 weeks unused, which the 5-minute poll prevents.
+5. **Add saved searches** with **New search**: keywords, skills, budget, rate,
+   proposal count and verified payment. Click **Check now** to test one.
+6. **Start the 5-minute timer:** enable `pg_cron` and `pg_net`, then run the
+   `cron.schedule(...)` block at the bottom of `scout.sql` with your app URL
+   and `CRON_SECRET` filled in. You can check that it fires with
+   `select * from cron.job_run_details order by start_time desc limit 5;`.
+
+   *Alternative on Vercel Pro:* add a `vercel.json` with
+   `{"crons":[{"path":"/api/scout/poll","schedule":"*/5 * * * *"}]}`. Vercel
+   sends `CRON_SECRET` automatically. Don't do this on the Hobby plan: it only
+   allows daily crons, and a 5-minute schedule fails the deploy.
+
+**How fast is "in seconds"?** A job shows up within about 5 minutes of being
+posted (the poll interval), then within 1–2 seconds in every open browser. To
+go faster, schedule `pg_cron` every 1–2 minutes and keep active searches
+under 10, which is well within Upwork's rate limits.
 
 ## Notes
 
