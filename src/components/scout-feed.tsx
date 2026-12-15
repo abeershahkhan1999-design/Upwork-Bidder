@@ -10,6 +10,7 @@ import {
   Check,
   Clock,
   Copy,
+  CheckCheck,
   ExternalLink,
   Inbox,
   MapPin,
@@ -140,6 +141,7 @@ type RefreshState =
   | { phase: "slow" }
   | { phase: "failed"; message: string };
 
+const PAGE_SIZE = 100;
 const REFRESH_POLL_MS = 5_000;
 const REFRESH_SLOW_MS = 5 * 60_000;
 
@@ -160,11 +162,15 @@ function clock(ms: number) {
 export function ScoutFeed({
   initialJobs,
   initialRun,
+  initialOpened,
+  initialSeenBefore,
   searches,
   serverNow,
 }: {
   initialJobs: ScoutJobRow[];
   initialRun: ScoutRunRow | null;
+  initialOpened: string[];
+  initialSeenBefore: string | null;
   searches: ScoutSearchChip[];
   serverNow: number;
 }) {
@@ -174,6 +180,14 @@ export function ScoutFeed({
   const [lastRun, setLastRun] = useState(initialRun);
   const [prevRun, setPrevRun] = useState(initialRun);
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
+  // Jobs this person has opened; the rest keep a tinted background.
+  const [opened, setOpened] = useState<Set<string>>(() => new Set(initialOpened));
+  const [prevOpened, setPrevOpened] = useState(initialOpened);
+  const [seenBefore, setSeenBefore] = useState(initialSeenBefore);
+  const [prevSeenBefore, setPrevSeenBefore] = useState(initialSeenBefore);
+  const [unopenedOnly, setUnopenedOnly] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [shown, setShown] = useState(PAGE_SIZE);
   const [now, setNow] = useState(serverNow);
   const [live, setLive] = useState<"connecting" | "live" | "offline">("connecting");
   const [alerts, setAlerts] = useState(false);
@@ -278,6 +292,14 @@ export function ScoutFeed({
       setArrival({ count: fresh.length, title, key: (arrival?.key ?? 0) + 1 });
       setToast({ count: (toast?.count ?? 0) + fresh.length, key: (toast?.key ?? 0) + 1 });
     }
+  }
+  if (initialOpened !== prevOpened) {
+    setPrevOpened(initialOpened);
+    setOpened((prev) => new Set([...prev, ...initialOpened]));
+  }
+  if (initialSeenBefore !== prevSeenBefore) {
+    setPrevSeenBefore(initialSeenBefore);
+    if (initialSeenBefore && (!seenBefore || initialSeenBefore > seenBefore)) setSeenBefore(initialSeenBefore);
   }
   if (initialRun !== prevRun) {
     setPrevRun(initialRun);
@@ -397,6 +419,34 @@ export function ScoutFeed({
     chime();
   }
 
+  const seenCutoff = seenBefore ? Date.parse(seenBefore) : -Infinity;
+  const isUnopened = (j: ScoutJobRow) => !opened.has(j.upwork_id) && Date.parse(j.first_seen_at) > seenCutoff;
+  const unopenedCount = jobs.filter(isUnopened).length;
+
+  function markOpened(id: string) {
+    if (opened.has(id)) return;
+    setOpened((prev) => new Set(prev).add(id));
+    void createClient()
+      .from("scout_job_opens")
+      .upsert({ upwork_id: id }, { onConflict: "user_id,upwork_id", ignoreDuplicates: true })
+      .then(({ error }) => {
+        if (error) console.warn("Could not save opened job", error.message);
+      });
+  }
+
+  async function markAllOpened() {
+    setMarkingAll(true);
+    try {
+      const { data, error } = await createClient().rpc("scout_mark_all_opened");
+      if (!error && data) {
+        setSeenBefore(String(data));
+        setUnopenedOnly(false);
+      }
+    } finally {
+      setMarkingAll(false);
+    }
+  }
+
   const searchNames = useMemo(() => new Map(searches.map((s) => [s.id, s.name])), [searches]);
 
   const visible = useMemo(() => {
@@ -406,11 +456,22 @@ export function ScoutFeed({
       .filter((j) => typeFilter === "all" || j.job_type === typeFilter)
       .filter((j) => !verifiedOnly || j.client_verified)
       .filter((j) => levels.size === 0 || (j.experience_level != null && levels.has(j.experience_level)))
+      .filter(
+        (j) => !unopenedOnly || (!opened.has(j.upwork_id) && Date.parse(j.first_seen_at) > seenCutoff)
+      )
       .filter((j) => !q || `${j.title}\n${j.description}\n${j.skills.join(" ")}`.toLowerCase().includes(q))
       .sort((a, b) =>
         sort === "budget" ? budgetScore(b) - budgetScore(a) : b.published_at.localeCompare(a.published_at)
       );
-  }, [jobs, searchFilter, typeFilter, verifiedOnly, levels, text, sort]);
+  }, [jobs, searchFilter, typeFilter, verifiedOnly, levels, text, sort, unopenedOnly, opened, seenCutoff]);
+
+  // Long lists render in pages; any filter change starts again from the top.
+  const listKey = `${typeFilter}|${verifiedOnly}|${[...levels].join(",")}|${searchFilter}|${sort}|${unopenedOnly}|${text}`;
+  const [prevListKey, setPrevListKey] = useState(listKey);
+  if (listKey !== prevListKey) {
+    setPrevListKey(listKey);
+    setShown(PAGE_SIZE);
+  }
 
   const lastHour = jobs.filter((j) => now - Date.parse(j.published_at) < 3_600_000).length;
   const verifiedCount = jobs.filter((j) => j.client_verified).length;
@@ -419,10 +480,11 @@ export function ScoutFeed({
     for (const j of jobs) if (j.experience_level) m.set(j.experience_level, (m.get(j.experience_level) ?? 0) + 1);
     return m;
   }, [jobs]);
-  const filtersOn = typeFilter !== "all" || verifiedOnly || levels.size > 0 || text.trim() !== "" || searchFilter !== "all";
+  const filtersOn = unopenedOnly || typeFilter !== "all" || verifiedOnly || levels.size > 0 || text.trim() !== "" || searchFilter !== "all";
 
   function resetFilters() {
     setTypeFilter("all");
+    setUnopenedOnly(false);
     setVerifiedOnly(false);
     setLevels(new Set());
     setText("");
@@ -502,7 +564,7 @@ export function ScoutFeed({
           color="var(--color-accent)"
           label="Jobs in feed"
           value={<CountUp value={jobs.length} />}
-          sub="last 24 hours"
+          sub="last 7 days"
         />
         <Stat
           delay={120}
@@ -610,6 +672,32 @@ export function ScoutFeed({
               <strong style={{ color: "var(--color-text)" }}>{visible.length}</strong>{" "}
               {visible.length === 1 ? "job" : "jobs"}
               {filtersOn && ` of ${jobs.length}`}
+              {unopenedCount > 0 && (
+                <span className="unopened-count">
+                  <span className="unread-dot" /> {unopenedCount} unopened
+                </span>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginLeft: "auto" }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${unopenedOnly ? "btn-primary" : "btn-secondary"}`}
+                aria-pressed={unopenedOnly}
+                onClick={() => setUnopenedOnly((v) => !v)}
+              >
+                Unopened only
+              </button>
+              {unopenedCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={markAllOpened}
+                  disabled={markingAll}
+                  title="Clear the highlight on every job in the feed"
+                >
+                  <CheckCheck size={14} /> {markingAll ? "Marking…" : "Mark all as opened"}
+                </button>
+              )}
             </div>
             <div className="seg" style={{ width: 230 }}>
               <button type="button" aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>
@@ -640,19 +728,31 @@ export function ScoutFeed({
             </div>
           ) : (
             <div
-              key={`${typeFilter}|${verifiedOnly}|${[...levels].join(",")}|${searchFilter}|${sort}`}
+              key={listKey}
               style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}
             >
-              {visible.map((j, i) => (
+              {visible.slice(0, shown).map((j, i) => (
                 <JobCard
                   key={j.upwork_id}
                   job={j}
                   now={now}
                   isLive={liveIds.has(j.upwork_id)}
+                  unopened={isUnopened(j)}
+                  onOpen={() => markOpened(j.upwork_id)}
                   searchNames={searchNames}
                   delay={240 + Math.min(i, 10) * 50}
                 />
               ))}
+              {visible.length > shown && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ alignSelf: "center", marginTop: 4 }}
+                  onClick={() => setShown((n) => n + PAGE_SIZE)}
+                >
+                  Show more ({visible.length - shown} left)
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -696,12 +796,16 @@ function JobCard({
   job,
   now,
   isLive,
+  unopened,
+  onOpen,
   searchNames,
   delay,
 }: {
   job: ScoutJobRow;
   now: number;
   isLive: boolean;
+  unopened: boolean;
+  onOpen: () => void;
   searchNames: Map<string, string>;
   delay: number;
 }) {
@@ -720,13 +824,18 @@ function JobCard({
 
   async function copy() {
     await navigator.clipboard.writeText(job.url);
+    onOpen();
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
 
   return (
-    <article className={`job${isLive ? " job--live" : ""}`} style={{ animationDelay: isLive ? undefined : `${delay}ms` }}>
+    <article
+      className={`job${isLive ? " job--live" : ""}${unopened ? " job--unopened" : ""}`}
+      style={{ animationDelay: isLive ? undefined : `${delay}ms` }}
+    >
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        {unopened && <span className="unread-dot" title="You haven’t opened this job yet" />}
         <span className={`time-chip${fresh ? " time-chip--fresh" : ""}`}>
           <Clock size={13} /> Posted {ago(job.published_at, now)}
         </span>
@@ -745,13 +854,27 @@ function JobCard({
           >
             {copied ? <Check size={15} className="pop-in" /> : <Copy size={15} />}
           </button>
-          <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm btn-go">
+          <a
+            href={job.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary btn-sm btn-go"
+            onClick={onOpen}
+            onAuxClick={onOpen}
+          >
             Open on Upwork <ExternalLink size={13} />
           </a>
         </div>
       </div>
 
-      <a href={job.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
+      <a
+        href={job.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ textDecoration: "none" }}
+        onClick={onOpen}
+        onAuxClick={onOpen}
+      >
         <h3 className="job-title">{job.title}</h3>
       </a>
 

@@ -22,9 +22,14 @@ function requestTime() {
   return Date.now();
 }
 
-function dayAgo() {
-  return new Date(Date.now() - 24 * 3_600_000).toISOString();
+// Jobs are kept for 7 days (prune_scout in supabase/opened.sql).
+function weekAgo() {
+  return new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
 }
+
+// Supabase returns at most 1000 rows per request, so read the week in pages.
+const PAGE = 1000;
+const MAX_JOBS = 3000;
 
 export default async function ScoutPage({
   searchParams,
@@ -38,21 +43,35 @@ export default async function ScoutPage({
   // Until then jobs arrive from the hourly Claude task (supabase/ingest.sql).
   const canManage = profile.role !== "bidder" && isUpworkConfigured();
 
-  const [jobsRes, searchesRes, runRes] = await Promise.all([
-    // Upwork's API terms forbid keeping their data longer than 24 hours.
-    supabase
-      .from("scout_jobs")
-      .select("*")
-      .gte("first_seen_at", dayAgo())
-      .order("published_at", { ascending: false })
-      .limit(150),
+  const since = weekAgo();
+  const [jobPages, searchesRes, runRes, opensRes, seenRes] = await Promise.all([
+    Promise.all(
+      Array.from({ length: MAX_JOBS / PAGE }, (_, i) =>
+        supabase
+          .from("scout_jobs")
+          .select("*")
+          .gte("first_seen_at", since)
+          .order("published_at", { ascending: false })
+          .order("upwork_id")
+          .range(i * PAGE, i * PAGE + PAGE - 1)
+      )
+    ),
     supabase.from("scout_searches").select("*").order("created_at"),
     supabase.from("scout_runs").select("*").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    // Only this person's rows (RLS): which jobs they have opened.
+    supabase.from("scout_job_opens").select("upwork_id").limit(MAX_JOBS),
+    supabase.from("scout_seen_marks").select("seen_before").maybeSingle(),
   ]);
 
-  const jobs = (jobsRes.data ?? []) as ScoutJobRow[];
+  const jobsRes = jobPages[0];
+  const seenIds = new Set<string>();
+  const jobs = (jobPages.flatMap((p) => p.data ?? []) as ScoutJobRow[]).filter(
+    (j) => !seenIds.has(j.upwork_id) && seenIds.add(j.upwork_id)
+  );
   const searches = (searchesRes.data ?? []) as ScoutSearchRow[];
   const lastRun = (runRes.data ?? null) as ScoutRunRow | null;
+  const opened = ((opensRes.data ?? []) as { upwork_id: string }[]).map((o) => o.upwork_id);
+  const seenBefore = (seenRes.data as { seen_before: string } | null)?.seen_before ?? null;
   const setupMissing = Boolean(jobsRes.error); // scout.sql not run yet
 
   let status: UpworkStatus | null = null;
@@ -98,6 +117,8 @@ export default async function ScoutPage({
           <ScoutFeed
             initialJobs={jobs}
             initialRun={lastRun}
+            initialOpened={opened}
+            initialSeenBefore={seenBefore}
             searches={searches.map((s) => ({ id: s.id, name: s.name, active: s.active }))}
             serverNow={requestTime()}
           />

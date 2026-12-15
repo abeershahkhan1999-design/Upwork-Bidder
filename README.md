@@ -96,6 +96,12 @@ on its own page.
   "Qualix Scout" sync task, add an **API** trigger and click Generate token
   (shown once). Put it in Vercel as `CLAUDE_ROUTINE_TOKEN` (and
   `CLAUDE_ROUTINE_ID` if the task id ever changes), then redeploy.
+- `supabase/opened.sql` — keeps jobs for **7 days** (the hourly `prune_scout`
+  cron deletes older ones), highlights jobs each person hasn't opened yet
+  (`scout_job_opens`, "Mark all as opened"), and `scout_sync_start()`, which
+  tells each sync to search only from just before the newest saved job, so a
+  Refresh reads a page or two instead of two hours of jobs. Run after
+  `refresh.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,

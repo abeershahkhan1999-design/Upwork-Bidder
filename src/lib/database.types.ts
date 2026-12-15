@@ -289,6 +289,18 @@ export interface Database {
         Update: Partial<ScoutJobRow>;
         Relationships: [];
       };
+      scout_job_opens: {
+        Row: { user_id: string; upwork_id: string; opened_at: string };
+        Insert: { upwork_id: string; user_id?: string; opened_at?: string };
+        Update: never;
+        Relationships: [];
+      };
+      scout_seen_marks: {
+        Row: { user_id: string; seen_before: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       scout_runs: {
         Row: ScoutRunRow;
         Insert: Partial<Omit<ScoutRunRow, "id">> & Pick<ScoutRunRow, "trigger">;
@@ -301,6 +313,10 @@ export interface Database {
       scout_claim_refresh: {
         Args: { p_cooldown_seconds?: number };
         Returns: number;
+      };
+      scout_mark_all_opened: {
+        Args: Record<string, never>;
+        Returns: string;
       };
       scout_release_refresh: {
         Args: Record<string, never>;

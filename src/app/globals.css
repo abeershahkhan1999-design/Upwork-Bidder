@@ -578,6 +578,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
   min-height: 36px;
@@ -624,6 +625,34 @@ textarea {
 .job--live::before {
   opacity: 1;
   background: var(--color-accent-2);
+}
+/* not opened yet by this person: tinted until they open it */
+.job--unopened {
+  background: #f3f1ff;
+  border-color: #d9d6fe;
+}
+.job--unopened::before {
+  opacity: 1;
+}
+.job--unopened .job-title {
+  font-weight: 700;
+}
+.unread-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-200);
+}
+.unopened-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
 }
 .job-title {
   font-family: var(--font-heading);
