@@ -54,15 +54,22 @@ revoke all on function scout_mark_all_opened() from public, anon;
 grant execute on function scout_mark_all_opened() to authenticated;
 
 -- ───────────────────────────── where each sync starts searching
--- 15 minutes before the newest job already saved, but never more than
--- 2 hours back. A Refresh pressed soon after a sync only reads a page or two.
-create or replace function scout_sync_start() returns text
+-- START is 15 minutes before the newest job already saved, but never more
+-- than 2 hours back; known_ids are the jobs already saved from around then,
+-- so the sync sends only jobs the portal doesn't have yet. A Refresh pressed
+-- soon after a sync reads a page or two and sends a handful of jobs.
+drop function if exists scout_sync_start();
+create or replace function scout_sync_plan() returns jsonb
   language sql stable set search_path = public as $fn$
-  select to_char(
-    greatest(now() - interval '120 minutes',
-             least(now(), coalesce(max(published_at), now() - interval '120 minutes')) - interval '15 minutes')
-      at time zone 'UTC',
-    'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-  from scout_jobs;
+  with s as (
+    select greatest(now() - interval '120 minutes',
+                    least(now(), coalesce(max(published_at), now() - interval '120 minutes')) - interval '15 minutes') as start
+    from scout_jobs
+  )
+  select jsonb_build_object(
+    'start', to_char(s.start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'known_ids', coalesce((select jsonb_agg(upwork_id order by published_at desc)
+                           from scout_jobs where published_at >= s.start - interval '5 minutes'), '[]'::jsonb))
+  from s;
 $fn$;
-revoke all on function scout_sync_start() from public, anon, authenticated;
+revoke all on function scout_sync_plan() from public, anon, authenticated;

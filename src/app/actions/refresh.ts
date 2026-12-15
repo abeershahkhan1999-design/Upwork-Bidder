@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 // "Refresh jobs" starts the Claude scheduled task that syncs Upwork into the
 // portal, through the task's API trigger. The task fetches the newest jobs
 // with Claude's Upwork connector and saves them; they then appear in every
-// open feed over realtime, usually within a minute or two.
+// open feed over realtime, usually within a minute.
 //
 // Server env (Vercel → Settings → Environment Variables):
 //   CLAUDE_ROUTINE_TOKEN  the API trigger token (secret, starts sk-ant-oat01-)

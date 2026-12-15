@@ -146,9 +146,9 @@ const REFRESH_POLL_MS = 5_000;
 const REFRESH_SLOW_MS = 5 * 60_000;
 
 function refreshStep(elapsedMs: number) {
-  if (elapsedMs < 12_000) return "Starting Claude…";
-  if (elapsedMs < 60_000) return "Searching Upwork for the newest jobs…";
-  if (elapsedMs < 150_000) return "Saving new jobs to the portal…";
+  if (elapsedMs < 6_000) return "Starting Claude…";
+  if (elapsedMs < 18_000) return "Searching Upwork for the newest jobs…";
+  if (elapsedMs < 60_000) return "Saving new jobs to the portal…";
   return "Almost there, finishing up…";
 }
 
@@ -993,7 +993,7 @@ function CountUp({ value, suffix = "" }: { value: number; suffix?: string }) {
 function RefreshPanel({ state, elapsed, onClose }: { state: RefreshState; elapsed: number; onClose: () => void }) {
   if (state.phase === "running") {
     // Eases toward 95% over ~2 minutes; jumps to 100% when the run lands.
-    const pct = Math.min(95, Math.round(100 * (1 - Math.exp(-elapsed / 60_000))));
+    const pct = Math.min(95, Math.round(100 * (1 - Math.exp(-elapsed / 25_000))));
     return (
       <div className="card refresh-panel refresh-panel--running rise" role="status" aria-live="polite">
         <div className="refresh-row">
@@ -1002,7 +1002,7 @@ function RefreshPanel({ state, elapsed, onClose }: { state: RefreshState; elapse
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="refresh-title">{refreshStep(elapsed)}</div>
-            <div className="refresh-sub">Usually takes 1–2 minutes. You can keep browsing.</div>
+            <div className="refresh-sub">Usually takes under a minute. You can keep browsing.</div>
           </div>
           <span className="refresh-clock">{clock(elapsed)}</span>
         </div>

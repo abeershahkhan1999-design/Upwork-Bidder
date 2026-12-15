@@ -91,16 +91,17 @@ on its own page.
   Run it after `scout.sql`.
 - `supabase/refresh.sql` + `src/app/actions/refresh.ts` — the **Refresh jobs**
   button. It starts the Claude sync task through its API trigger, so new jobs
-  arrive in a minute or two without waiting for the hour. One shared 3-minute
+  arrive in under a minute without waiting for the hour. One shared 3-minute
   cooldown for the whole team. Setup: in Claude → Scheduled tasks, edit the
   "Qualix Scout" sync task, add an **API** trigger and click Generate token
   (shown once). Put it in Vercel as `CLAUDE_ROUTINE_TOKEN` (and
   `CLAUDE_ROUTINE_ID` if the task id ever changes), then redeploy.
 - `supabase/opened.sql` — keeps jobs for **7 days** (the hourly `prune_scout`
   cron deletes older ones), highlights jobs each person hasn't opened yet
-  (`scout_job_opens`, "Mark all as opened"), and `scout_sync_start()`, which
-  tells each sync to search only from just before the newest saved job, so a
-  Refresh reads a page or two instead of two hours of jobs. Run after
+  (`scout_job_opens`, "Mark all as opened"), and `scout_sync_plan()`, which
+  tells each sync to search only from just before the newest saved job and
+  to skip jobs already saved, so a Refresh reads a page or two and sends only
+  the new jobs. Run after
   `refresh.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
