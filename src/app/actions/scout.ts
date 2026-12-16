@@ -25,6 +25,11 @@ export interface ScoutSearchInput {
 const JOB_TYPES: ScoutJobType[] = ["any", "hourly", "fixed"];
 const LEVELS: ScoutExperience[] = ["any", "ENTRY_LEVEL", "INTERMEDIATE", "EXPERT"];
 
+function revalidateScout() {
+  revalidatePath("/scout");
+  revalidatePath("/searches");
+}
+
 function positiveIntOrNull(n: number | null) {
   return n != null && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 }
@@ -37,6 +42,11 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
   if (!name) throw new Error("Give the search a name.");
   if (!input.query.trim() && !input.skills.trim()) {
     throw new Error("Add search keywords or at least one skill, or the scout will pull every new job on Upwork.");
+  }
+  const skills = input.skills.split(",").map((x) => x.trim()).filter(Boolean);
+  if (skills.length > 5) throw new Error("Use at most 5 skills (a job must have all of them).");
+  if (name.length > 80 || input.query.length > 300 || input.exclude_terms.length > 500) {
+    throw new Error("That search is too long. Keep keywords under 300 characters.");
   }
   if (!JOB_TYPES.includes(input.job_type) || !LEVELS.includes(input.experience_level)) {
     throw new Error("Invalid filter value.");
@@ -54,7 +64,7 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
   const row = {
     name,
     query: input.query.trim() || null,
-    skills: input.skills.trim() || null,
+    skills: skills.join(", ") || null,
     exclude_terms: input.exclude_terms.trim() || null,
     job_type: input.job_type,
     experience_level: input.experience_level,
@@ -66,11 +76,12 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
   };
 
   const { error } = input.id
-    ? await supabase.from("scout_searches").update(row).eq("id", input.id)
+    ? // Changed criteria: read back the last 24 hours again on the next sync.
+      await supabase.from("scout_searches").update({ ...row, synced_at: null }).eq("id", input.id)
     : await supabase.from("scout_searches").insert({ ...row, created_by: profile.id });
   if (error) throw new Error(error.message);
 
-  revalidatePath("/scout");
+  revalidateScout();
 }
 
 export async function setScoutSearchActive(id: string, active: boolean) {
@@ -87,7 +98,7 @@ export async function setScoutSearchActive(id: string, active: boolean) {
   }
   const { error } = await supabase.from("scout_searches").update({ active }).eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/scout");
+  revalidateScout();
 }
 
 export async function deleteScoutSearch(id: string) {
@@ -95,18 +106,18 @@ export async function deleteScoutSearch(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("scout_searches").delete().eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/scout");
+  revalidateScout();
 }
 
 export async function runScoutNow() {
   await requireAdminOrLead();
   const result = await runScout("manual");
-  revalidatePath("/scout");
+  revalidateScout();
   return result;
 }
 
 export async function disconnectUpwork() {
   await requireAdminOrLead();
   await disconnect();
-  revalidatePath("/scout");
+  revalidateScout();
 }

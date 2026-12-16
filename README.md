@@ -103,6 +103,14 @@ on its own page.
   to skip jobs already saved, so a Refresh reads a page or two and sends only
   the new jobs. Run after
   `refresh.sql`.
+- `supabase/searches.sql` — jobs come from the team's **saved searches**
+  (left menu → **Searching**) instead of one category. `scout_sync_plan()`
+  hands the sync task each active search's ready-made Upwork params and how
+  far back to read (to its last sync, up to 24 hours); the import tags every
+  job with the searches that found it. Also adds `scout_rules` (left menu →
+  **Rules**): the Highest paying slabs (fixed price $4,000+), Business tab
+  keywords, blocked client countries and never-import words. Run after
+  `opened.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,

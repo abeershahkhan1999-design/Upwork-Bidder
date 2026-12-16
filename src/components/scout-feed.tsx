@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
   BellOff,
   Briefcase,
+  Building2,
   Check,
   Clock,
   Copy,
+  DollarSign,
   CheckCheck,
   ExternalLink,
   Inbox,
@@ -26,6 +29,18 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { refreshJobs } from "@/app/actions/refresh";
 import type { ScoutJobRow, ScoutRunRow } from "@/lib/database.types";
+import {
+  bandLabel,
+  blockedCountrySet,
+  highPayMin,
+  inBand,
+  isBlockedCountry,
+  isHighPaying,
+  keywordMatcher,
+  shortMoney,
+  slabBands,
+  type FeedRules,
+} from "@/lib/rules";
 
 export interface ScoutSearchChip {
   id: string;
@@ -165,12 +180,16 @@ export function ScoutFeed({
   initialOpened,
   initialSeenBefore,
   searches,
+  initialSearch,
+  rules,
   serverNow,
 }: {
   initialJobs: ScoutJobRow[];
   initialRun: ScoutRunRow | null;
   initialOpened: string[];
   initialSeenBefore: string | null;
+  initialSearch: string;
+  rules: FeedRules;
   searches: ScoutSearchChip[];
   serverNow: number;
 }) {
@@ -194,9 +213,11 @@ export function ScoutFeed({
   const alertsRef = useRef(false);
   // Jobs picked up by the background check (not realtime): toast + alert once per batch.
   const [arrival, setArrival] = useState<{ count: number; title: string; key: number } | null>(null);
-  const lastRunIdRef = useRef<number>(Number(initialRun?.id ?? 0));
 
-  const [searchFilter, setSearchFilter] = useState<string>("all");
+  const [searchFilter, setSearchFilter] = useState<string>(initialSearch);
+  // Tabs above the list: every job, the big fixed-price ones, or business posts.
+  const [tab, setTab] = useState<"all" | "high" | "business">("all");
+  const [band, setBand] = useState<number | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "hourly" | "fixed">("all");
   const [text, setText] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -319,6 +340,7 @@ export function ScoutFeed({
       .channel("scout-feed")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "scout_jobs" }, (payload) => {
         const job = payload.new as ScoutJobRow;
+        if (!job.search_ids?.length) return;
         setJobs((prev) => [job, ...prev.filter((j) => j.upwork_id !== job.upwork_id)]);
         setLiveIds((prev) => new Set(prev).add(job.upwork_id));
         setNow(Date.now());
@@ -350,44 +372,91 @@ export function ScoutFeed({
     };
   }, []);
 
+  // Newest first_seen_at we hold, so the background check can ask for
+  // anything newer straight from the database.
+  const newestSeenRef = useRef("");
+  const jobIdsRef = useRef<Set<string>>(new Set());
+  // The newest sync whose jobs this tab has pulled in (kept apart from
+  // lastRun, which the Refresh panel also moves).
+  const pulledRunIdRef = useRef<number>(Number(initialRun?.id ?? 0));
   useEffect(() => {
-    if (lastRun?.id) lastRunIdRef.current = Math.max(lastRunIdRef.current, Number(lastRun.id));
-  }, [lastRun]);
+    let max = "";
+    for (const j of jobs) if (j.first_seen_at > max) max = j.first_seen_at;
+    newestSeenRef.current = max;
+    jobIdsRef.current = new Set(jobs.map((j) => j.upwork_id));
+  }, [jobs]);
 
-  // Background check, whether or not realtime delivers: every 20s (and when
-  // the tab comes back into view) look for a newer sync, then pull its jobs in.
+  // Background check, whether or not realtime delivers: every 20s, and the
+  // moment the tab is looked at again (after sleep or hours in the
+  // background), look for a newer sync and pull its jobs in directly. A tab
+  // left open overnight never keeps showing yesterday's list.
   useEffect(() => {
     const supabase = createClient();
     let busy = false;
+    async function pullNewJobs() {
+      let q = supabase
+        .from("scout_jobs")
+        .select("*")
+        .filter("search_ids", "neq", "{}")
+        .order("first_seen_at", { ascending: false })
+        .limit(500);
+      if (newestSeenRef.current) q = q.gt("first_seen_at", newestSeenRef.current);
+      const { data } = await q;
+      const fresh = (data ?? []) as ScoutJobRow[];
+      if (!fresh.length) return;
+      const added = fresh.filter((j) => !jobIdsRef.current.has(j.upwork_id));
+      for (const j of added) jobIdsRef.current.add(j.upwork_id);
+      setJobs((prev) => {
+        const byId = new Map(prev.map((j) => [j.upwork_id, j]));
+        for (const j of fresh) byId.set(j.upwork_id, j);
+        return [...byId.values()];
+      });
+      if (added.length) {
+        const ids = added.map((j) => j.upwork_id);
+        const newest = [...added].sort((a, b) => b.published_at.localeCompare(a.published_at))[0];
+        setLiveIds((prev) => new Set([...prev, ...ids]));
+        setArrival((prev) => ({ count: added.length, title: newest?.title ?? "", key: (prev?.key ?? 0) + 1 }));
+        setToast((prev) => ({ count: (prev?.count ?? 0) + added.length, key: (prev?.key ?? 0) + 1 }));
+      }
+    }
     async function check() {
       if (busy || document.visibilityState !== "visible") return;
       busy = true;
+      setNow(Date.now());
       try {
         const { data } = await supabase
           .from("scout_runs")
-          .select("id")
+          .select("*")
           .order("id", { ascending: false })
           .limit(1)
           .maybeSingle();
-        const id = Number((data as { id?: number } | null)?.id ?? 0);
-        if (id > lastRunIdRef.current) {
-          lastRunIdRef.current = id;
-          router.refresh();
+        const run = data as ScoutRunRow | null;
+        const id = Number(run?.id ?? 0);
+        if (run && id > pulledRunIdRef.current) {
+          pulledRunIdRef.current = id;
+          setLastRun((prev) => (!prev || id >= Number(prev.id) ? run : prev));
+          await pullNewJobs();
         }
       } finally {
         busy = false;
       }
     }
+    // Catch up straight away (covers a page restored from the browser cache).
+    void check();
     const t = setInterval(check, 20_000);
     const onVisible = () => {
       if (document.visibilityState === "visible") check();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("pageshow", onVisible);
     return () => {
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("pageshow", onVisible);
     };
-  }, [router]);
+  }, []);
 
   // A batch arrived through the background check: same toast and alert as realtime.
   useEffect(() => {
@@ -449,9 +518,34 @@ export function ScoutFeed({
 
   const searchNames = useMemo(() => new Map(searches.map((s) => [s.id, s.name])), [searches]);
 
+  const bands = useMemo(() => slabBands(rules), [rules]);
+  const mentionsBusiness = useMemo(() => keywordMatcher(rules.business_keywords), [rules]);
+  const blocked = useMemo(() => blockedCountrySet(rules), [rules]);
+  const inTab = useMemo(() => {
+    const isBusiness = (j: ScoutJobRow) => mentionsBusiness(j) && !isBlockedCountry(j, blocked);
+    return (j: ScoutJobRow) =>
+      tab === "all" ||
+      (tab === "high" && isHighPaying(j, rules) && (band == null || inBand(j, bands[band] ?? [0, null]))) ||
+      (tab === "business" && isBusiness(j));
+  }, [tab, band, bands, rules, mentionsBusiness, blocked]);
+  const tabCounts = useMemo(
+    () => ({
+      all: jobs.length,
+      high: jobs.filter((j) => isHighPaying(j, rules)).length,
+      business: jobs.filter((j) => mentionsBusiness(j) && !isBlockedCountry(j, blocked)).length,
+    }),
+    [jobs, rules, mentionsBusiness, blocked]
+  );
+  const searchCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const j of jobs) for (const id of j.search_ids) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  }, [jobs]);
+
   const visible = useMemo(() => {
     const q = text.trim().toLowerCase();
     return jobs
+      .filter(inTab)
       .filter((j) => searchFilter === "all" || j.search_ids.includes(searchFilter))
       .filter((j) => typeFilter === "all" || j.job_type === typeFilter)
       .filter((j) => !verifiedOnly || j.client_verified)
@@ -463,10 +557,10 @@ export function ScoutFeed({
       .sort((a, b) =>
         sort === "budget" ? budgetScore(b) - budgetScore(a) : b.published_at.localeCompare(a.published_at)
       );
-  }, [jobs, searchFilter, typeFilter, verifiedOnly, levels, text, sort, unopenedOnly, opened, seenCutoff]);
+  }, [jobs, inTab, searchFilter, typeFilter, verifiedOnly, levels, text, sort, unopenedOnly, opened, seenCutoff]);
 
   // Long lists render in pages; any filter change starts again from the top.
-  const listKey = `${typeFilter}|${verifiedOnly}|${[...levels].join(",")}|${searchFilter}|${sort}|${unopenedOnly}|${text}`;
+  const listKey = `${tab}|${band}|${typeFilter}|${verifiedOnly}|${[...levels].join(",")}|${searchFilter}|${sort}|${unopenedOnly}|${text}`;
   const [prevListKey, setPrevListKey] = useState(listKey);
   if (listKey !== prevListKey) {
     setPrevListKey(listKey);
@@ -532,7 +626,7 @@ export function ScoutFeed({
             Fresh <span className="gradient-text">Upwork jobs</span>
           </h1>
           <p style={{ margin: "6px 0 0", fontSize: 15, color: "var(--color-neutral-600)" }}>
-            The newest jobs posted on Upwork in Web, Mobile &amp; Software Dev. New jobs arrive every hour and appear here instantly.
+            The newest Upwork jobs from your saved searches. New jobs arrive every hour and appear here on their own.
           </p>
         </div>
         <div className="head-actions">
@@ -659,6 +753,7 @@ export function ScoutFeed({
                 <label key={s.id} className="check">
                   <input type="radio" name="search" checked={searchFilter === s.id} onChange={() => setSearchFilter(s.id)} />
                   {s.name}
+                  <span className="count">{s.id === "all" ? jobs.length : searchCounts.get(s.id) ?? 0}</span>
                 </label>
               ))}
             </div>
@@ -667,6 +762,56 @@ export function ScoutFeed({
 
         {/* ── list */}
         <section>
+          <div className="feed-tabs rise" role="tablist" aria-label="Job lists" style={{ animationDelay: "160ms" }}>
+            {(
+              [
+                ["all", "All jobs", <Briefcase key="i" size={15} />],
+                ["high", "Highest paying", <DollarSign key="i" size={15} />],
+                ["business", "Business", <Building2 key="i" size={15} />],
+              ] as const
+            ).map(([key, label, icon]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                className="feed-tab"
+                aria-selected={tab === key}
+                onClick={() => {
+                  setTab(key);
+                  setBand(null);
+                }}
+              >
+                {icon}
+                {label}
+                <span className="feed-tab-count">{tabCounts[key]}</span>
+              </button>
+            ))}
+          </div>
+          {tab === "high" && (
+            <div className="tab-note">
+              Fixed price {shortMoney(highPayMin(rules))}+ from your saved searches:
+              <button type="button" className="band-chip" aria-pressed={band == null} onClick={() => setBand(null)}>
+                All
+              </button>
+              {bands.map((b, i) => (
+                <button key={b[0]} type="button" className="band-chip" aria-pressed={band === i} onClick={() => setBand(i)}>
+                  {bandLabel(b)}
+                </button>
+              ))}
+              <Link href="/rules" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
+                Edit slabs
+              </Link>
+            </div>
+          )}
+          {tab === "business" && (
+            <div className="tab-note">
+              Posts that mention {rules.business_keywords.map((k) => `“${k}”`).join(", ")}, hiding clients from{" "}
+              {rules.blocked_countries.length} blocked countries.
+              <Link href="/rules" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
+                Edit rules
+              </Link>
+            </div>
+          )}
           <div className="list-head">
             <div style={{ fontSize: 14, color: "var(--color-neutral-600)" }}>
               <strong style={{ color: "var(--color-text)" }}>{visible.length}</strong>{" "}
@@ -718,7 +863,9 @@ export function ScoutFeed({
               <p style={{ margin: 0, fontSize: 14, color: "var(--color-neutral-600)", maxWidth: "42ch" }}>
                 {jobs.length
                   ? "Try removing a filter to see more."
-                  : "The newest Web, Mobile & Software Dev jobs on Upwork land here every hour. They appear on their own."}
+                  : searches.some((s) => s.active)
+                    ? "Jobs from your saved searches land here every hour, or press Refresh jobs to fetch them now."
+                    : "Add a saved search on the Searching page. Claude then brings its newest jobs here every hour."}
               </p>
               {jobs.length > 0 && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters} style={{ marginTop: 4 }}>

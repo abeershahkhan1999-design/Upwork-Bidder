@@ -36,8 +36,20 @@ export type ScoutSearchRow = {
   max_proposals: number | null;
   verified_payment_only: boolean;
   active: boolean;
+  synced_at: string | null;
   created_by: string | null;
   created_at: string;
+  updated_at: string;
+}
+
+export type ScoutRulesRow = {
+  id: number;
+  high_pay_slabs: number[];
+  business_keywords: string[];
+  blocked_countries: string[];
+  skip_blocked_on_import: boolean;
+  exclude_keywords: string[];
+  updated_by: string | null;
   updated_at: string;
 }
 
@@ -277,8 +289,8 @@ export interface Database {
       };
       scout_searches: {
         Row: ScoutSearchRow;
-        Insert: Omit<ScoutSearchRow, "id" | "created_at" | "updated_at"> &
-          Partial<Pick<ScoutSearchRow, "id" | "created_at" | "updated_at">>;
+        Insert: Omit<ScoutSearchRow, "id" | "created_at" | "updated_at" | "synced_at"> &
+          Partial<Pick<ScoutSearchRow, "id" | "created_at" | "updated_at" | "synced_at">>;
         Update: Partial<ScoutSearchRow>;
         Relationships: [];
       };
@@ -287,6 +299,12 @@ export interface Database {
         Insert: Omit<ScoutJobRow, "first_seen_at" | "last_seen_at"> &
           Partial<Pick<ScoutJobRow, "first_seen_at" | "last_seen_at">>;
         Update: Partial<ScoutJobRow>;
+        Relationships: [];
+      };
+      scout_rules: {
+        Row: ScoutRulesRow;
+        Insert: never;
+        Update: Partial<Omit<ScoutRulesRow, "id">>;
         Relationships: [];
       };
       scout_job_opens: {
