@@ -35,6 +35,8 @@ export type ScoutSearchRow = {
   min_hourly_rate: number | null;
   max_proposals: number | null;
   verified_payment_only: boolean;
+  /** Client location filter sent to Upwork, e.g. "United States". Null = anywhere. */
+  client_location: string | null;
   active: boolean;
   synced_at: string | null;
   created_by: string | null;

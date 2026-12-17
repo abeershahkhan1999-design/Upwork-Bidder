@@ -10,6 +10,7 @@
 -- first sync of the day reads back up to 24 hours, so nothing posted
 -- overnight is missed.
 alter table scout_searches add column if not exists synced_at timestamptz;
+alter table scout_searches add column if not exists client_location text;
 
 -- ───────────────────────────── Rules (one row, edited on the Rules page)
 create table if not exists scout_rules (
@@ -102,6 +103,7 @@ create or replace function scout_sync_plan() returns jsonb
              'rate_min', min_hourly_rate,
              'proposals_max', max_proposals,
              'verified_payment_only', case when verified_payment_only then true end,
+             'location', nullif(btrim(client_location), ''),
              'sort', 'recency',
              'limit', 10)) as params
     from scout_searches

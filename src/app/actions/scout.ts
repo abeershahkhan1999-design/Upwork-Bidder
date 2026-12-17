@@ -6,6 +6,7 @@ import { requireAdminOrLead } from "@/lib/auth";
 import { disconnectUpwork as disconnect } from "@/lib/upwork";
 import { MAX_ACTIVE_SEARCHES, runScout } from "@/lib/scout";
 import type { ScoutExperience, ScoutJobType } from "@/lib/database.types";
+import { CLIENT_LOCATIONS } from "@/lib/client-locations";
 
 export interface ScoutSearchInput {
   id?: string;
@@ -19,6 +20,7 @@ export interface ScoutSearchInput {
   min_hourly_rate: number | null;
   max_proposals: number | null;
   verified_payment_only: boolean;
+  client_location: string;
   active: boolean;
 }
 
@@ -45,8 +47,12 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
   }
   const skills = input.skills.split(",").map((x) => x.trim()).filter(Boolean);
   if (skills.length > 5) throw new Error("Use at most 5 skills (a job must have all of them).");
-  if (name.length > 80 || input.query.length > 300 || input.exclude_terms.length > 500) {
-    throw new Error("That search is too long. Keep keywords under 300 characters.");
+  if (name.length > 80 || input.query.length > 1000 || input.exclude_terms.length > 500) {
+    throw new Error("That search is too long. Keep keywords under 1,000 characters.");
+  }
+  const clientLocation = input.client_location.trim();
+  if (clientLocation && !(CLIENT_LOCATIONS as readonly string[]).includes(clientLocation)) {
+    throw new Error("Pick a client location from the list.");
   }
   if (!JOB_TYPES.includes(input.job_type) || !LEVELS.includes(input.experience_level)) {
     throw new Error("Invalid filter value.");
@@ -72,6 +78,7 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
     min_hourly_rate: positiveIntOrNull(input.min_hourly_rate) || null,
     max_proposals: positiveIntOrNull(input.max_proposals),
     verified_payment_only: input.verified_payment_only,
+    client_location: clientLocation || null,
     active: input.active,
   };
 

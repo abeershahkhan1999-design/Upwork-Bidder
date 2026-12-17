@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
 import type { ScoutSearchRow } from "@/lib/database.types";
+import { CLIENT_LOCATIONS } from "@/lib/client-locations";
 import {
   deleteScoutSearch,
   saveScoutSearch,
@@ -24,6 +25,7 @@ function summary(s: ScoutSearchRow) {
   if (s.min_hourly_rate) parts.push(`≥ $${s.min_hourly_rate}/hr`);
   if (s.max_proposals != null) parts.push(`under ${s.max_proposals} proposals`);
   if (s.verified_payment_only) parts.push("verified payment");
+  if (s.client_location) parts.push(`clients in ${s.client_location}`);
   if (s.exclude_terms) parts.push(`not: ${s.exclude_terms}`);
   return parts.join(" · ");
 }
@@ -214,6 +216,7 @@ function SearchDialog({
     min_hourly_rate: search?.min_hourly_rate?.toString() ?? "",
     max_proposals: search?.max_proposals?.toString() ?? "",
     verified_payment_only: search?.verified_payment_only ?? false,
+    client_location: search?.client_location ?? "",
     active: search?.active ?? true,
   });
 
@@ -237,6 +240,7 @@ function SearchDialog({
       min_hourly_rate: toNum(form.min_hourly_rate),
       max_proposals: toNum(form.max_proposals),
       verified_payment_only: form.verified_payment_only,
+      client_location: form.client_location,
       active: form.active,
     };
     startTransition(async () => {
@@ -268,7 +272,18 @@ function SearchDialog({
         </div>
         <div>
           <label className="field-label">Keywords (quotes for phrases, OR for alternatives)</label>
-          <input className="input" value={form.query} onChange={(e) => set("query", e.target.value)} placeholder='"next.js" OR react' maxLength={300} />
+          <textarea
+            className="input"
+            rows={3}
+            value={form.query}
+            onChange={(e) => set("query", e.target.value)}
+            placeholder='"next.js" OR react'
+            maxLength={1000}
+            style={{ resize: "vertical", minHeight: 70, fontFamily: "inherit", lineHeight: 1.45 }}
+          />
+          <div style={{ fontSize: 12, color: form.query.length > 900 ? "var(--color-warn)" : "var(--color-neutral-500)", marginTop: 4 }}>
+            {form.query.length}/1000 · Upwork matches by meaning, so a few strong words work better than a long OR list.
+          </div>
         </div>
         <div style={grid}>
           <div>
@@ -316,6 +331,17 @@ function SearchDialog({
             <label className="field-label">Max proposals so far</label>
             <input className="input" inputMode="numeric" value={form.max_proposals} onChange={(e) => set("max_proposals", e.target.value)} placeholder="20" />
           </div>
+        </div>
+        <div>
+          <label className="field-label">Client location</label>
+          <select className="select" value={form.client_location} onChange={(e) => set("client_location", e.target.value)}>
+            <option value="">Anywhere</option>
+            {CLIENT_LOCATIONS.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
         </div>
         <div style={{ display: "flex", gap: "var(--space-5)", fontSize: 14, flexWrap: "wrap" }}>
           <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
