@@ -247,6 +247,22 @@ export function ScoringEditor({ scoring, canEdit }: { scoring: ScoringRules; can
         <PillInput {...list("long_term_keywords")} placeholder="Add a phrase" />
       </div>
 
+      <div id="autokill" className="panel rise" style={{ animationDelay: "260ms", scrollMarginTop: 90 }}>
+        <div className="panel-title">Auto-kill: not development work</div>
+        <p className="panel-sub">
+          Jobs that are not development work go to the Auto-killed tab and leave every other list. The check weighs the
+          non-development words in the title (3 points each) and skills (1 each) against the development words in the
+          same places, plus the automation, AI, voice and stack words above. A title such as “Voice AI developer for sales
+          calls” stays, because the development words win.
+        </p>
+        <div className="list-label">Non-development words in the title</div>
+        <PillInput {...list("nondev_title_phrases")} placeholder="Add a phrase, e.g. bookkeeper" />
+        <div className="list-label">Non-development skills</div>
+        <PillInput {...list("nondev_skills")} placeholder="Add a skill, e.g. cold calling" />
+        <div className="list-label">Development words (keep the job)</div>
+        <PillInput {...list("dev_keywords")} placeholder="Add a word, e.g. Laravel" />
+      </div>
+
       {canEdit ? (
         <div style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "flex-end", flexWrap: "wrap" }}>
           {status && (

@@ -124,8 +124,11 @@ on its own page.
   score at 15). The bidding profile is US-based, so a US-only client is a
   plus and location never counts against a job. The score alone picks the
   label: **Must do** (70+), **Maybe** — check before doing (45–69), or
-  **Not sure**; each has its own tab, best score first. Run after
-  `searches.sql`.
+  **Not sure**; each has its own tab, best score first. Before scoring, a
+  relevance check moves jobs that are not development work (sales, cold
+  calling, virtual assistants, marketing, video, design-only, writing) to the
+  **Auto-killed** tab and out of every other list; its word lists are on the
+  Rules page. Run after `searches.sql`.
 - `supabase/pasted.sql` — **Paste link** on the Jobs page, for jobs Upwork's
   search never returns (such as "U.S. only" jobs). `scout_request_job()`
   queues the link and the portal starts the Claude sync; the sync opens the

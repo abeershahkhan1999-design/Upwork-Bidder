@@ -20,6 +20,12 @@
 // only, more than 10 invites, vendor profile, rating under 3) caps the
 // score at 15, so the job always shows as Not sure with the reason in red.
 //
+// Before any of that, a relevance check moves jobs that are not development
+// work at all (sales, cold calling, virtual assistants, marketing, video,
+// design-only, writing...) to the Auto-killed list. It weighs the non-dev
+// words in the title (x3) and skills (x1) against the development words in
+// the same places, so "Voice AI developer for sales calls" stays.
+//
 // The bidding profile is US-based: a client asking for US-based talent adds
 // to Fit, and no location requirement ever counts against a job.
 //
@@ -40,6 +46,9 @@ export interface Reason {
 
 export interface JobScore {
   tier: Tier;
+  /** Not development work: hidden from every tab except Auto-killed. */
+  killed: boolean;
+  killReason: string | null;
   score: number; // 0–100
   parts: Record<Part, number>;
   penalty: number;
@@ -89,6 +98,10 @@ export interface ScoringRules {
   proven_keywords: string[];
   business_impact_keywords: string[];
   long_term_keywords: string[];
+  // Relevance (auto-kill)
+  nondev_title_phrases: string[];
+  nondev_skills: string[];
+  dev_keywords: string[];
   // Labels
   must_min: number;
   maybe_min: number;
@@ -151,6 +164,68 @@ export const DEFAULT_SCORING: ScoringRules = {
     "us-based", "us based", "based in the us", "based in the usa", "located in the us",
     "usa only", "us citizen", "us resident", "us timezone", "us time zone", "est hours", "pst hours",
   ],
+  nondev_title_phrases: [
+    // sales and lead generation
+    "sales", "sales rep", "salesperson", "closer", "appointment setter", "appointment setting", "cold caller",
+    "cold calling", "caller", "telemarketer", "telemarketing", "business development", "bdr", "sdr",
+    "lead generation", "find leads", "outreach", "outbound", "pre-sales", "partnerships", "paying customers",
+    // admin and support
+    "virtual assistant", "va", "executive assistant", "personal assistant", "administrative assistant",
+    "office assistant", "admin assistant", "operations assistant", "back office", "data entry", "customer service",
+    "customer support", "customer success", "client success", "client communications", "support agent",
+    "operations manager", "operations coordinator", "coordinator", "booking manager", "bookkeeper", "bookkeeping",
+    "accountant", "recruiter", "recruiting", "talent acquisition",
+    // marketing
+    "marketer", "marketing", "growth hacker", "paid media", "media buyer", "google ads", "meta ads",
+    "facebook ads", "ppc", "seo", "social media", "community manager", "community engagement", "influencer",
+    "market research", "paid research", "research interview", "fundraising", "donor",
+    // video, design and writing
+    "video editor", "video editing", "video creator", "reel", "motion designer", "animation", "animator",
+    "explainer video", "ugc", "graphic designer", "graphic design", "grapics design", "logo", "illustrator",
+    "ux/ui", "ui/ux", "ux designer", "ui designer", "ui/ux designer", "ux/ui designer", "ui/ux design", "ux/ui design",
+    "product designer", "visual design", "instructional designer", "elearning developer", "photo editing",
+    "photo editor", "photographer", "photo interpreter", "copywriter", "copywriting", "content writer", "writer",
+    "ghostwriter", "proofreader", "translator", "transcription", "voice over", "voice-over", "voice actor",
+    "voice data",
+    // other
+    "tutor", "teacher", "coding teacher", "strategy coach", "business coach", "life coach", "career coach", "coaching",
+    "trader",
+  ],
+  nondev_skills: [
+    "sales", "cold calling", "telemarketing", "appointment setting", "lead generation", "business development",
+    "phone communication", "outreach", "list building", "prospect list", "cold email", "pre-sales",
+    "virtual assistance", "administrative support", "executive support", "data entry", "customer service",
+    "customer support", "customer onboarding", "customer retention", "phone support", "chat support", "scheduling",
+    "email communication", "bookkeeping", "accounting", "recruiting", "project management support",
+    "video", "motion graphics", "animation", "adobe premiere pro", "adobe after effects", "capcut", "ugc",
+    "graphic design", "logo design", "adobe illustrator", "adobe photoshop", "photo editing", "image editing",
+    "photography", "canva", "ux research", "ux design", "user experience design", "user interface design",
+    "ui/ux", "ux/ui", "ux & ui", "ui design", "app design", "product design", "wireframe", "wireframing", "mockup", "prototyping",
+    "user flow", "figma", "usability research", "on-camera", "testimonial",
+    "copywriting", "content writing", "article writing", "seo writing", "news writing", "proofreading",
+    "translation", "transcription", "voice-over", "voice acting", "audio editing", "social media", "community management",
+    "tiktok", "instagram reels", "influencer marketing", "marketing strategy", "email marketing", "digital marketing",
+    "internet marketing", "b2b marketing", "product marketing", "linkedin marketing", "google ads",
+    "facebook advertising", "facebook ad", "ppc", "search engine marketing", "search engine optimization", "seo",
+    "market research", "consumer research", "online research", "conversion rate optimization", "a/b testing",
+    "google analytics", "google tag manager", "growth hacking", "instructional design", "elearning",
+    "teaching", "lesson", "fundraising", "relationship management", "forex trading", "microsoft excel", "microsoft word",
+    "microsoft powerpoint", "file management",
+  ],
+  dev_keywords: [
+    "developer", "development", "develop", "engineer", "engineering", "programmer", "programming", "coder",
+    "coding", "code", "software", "full stack", "full-stack", "fullstack", "backend", "back-end", "frontend",
+    "front-end", "web app", "web application", "website", "web design", "web development", "mobile app", "app",
+    "ios", "android", "flutter", "react native", "api", "integration", "sdk", "database", "sql", "postgresql",
+    "mysql", "mongodb", "supabase", "firebase", "javascript", "typescript", "html", "css", "php", "laravel",
+    "django", "fastapi", "flask", ".net", "c#", "java", "golang", "ruby", "node", "vue.js", "angular", "devops",
+    "deploy", "deployment", "game", "unity", "unreal", "lua",
+    "aws", "azure", "gcp", "docker", "kubernetes", "cloud", "mvp", "build", "platform", "dashboard", "portal",
+    "plugin", "extension", "script", "scraping", "scraper", "bot", "chatbot", "architect", "data engineering",
+    "data science", "computer vision", "nlp", "salesforce", "hubspot", "zoho", "odoo", "crm", "landing page",
+    "webflow", "framer", "bubble", "no-code", "low-code", "saas development", "ai development",
+    "ai app development", "ai agent development",
+  ],
   must_min: 70,
   maybe_min: 45,
 };
@@ -163,7 +238,7 @@ const NUMBER_KEYS = [
 const LIST_KEYS = [
   "small_scope_phrases", "no_agency_phrases", "preferred_countries", "us_based_phrases", "healthcare_keywords",
   "automation_keywords", "ai_keywords", "voice_keywords", "stack_keywords", "proven_keywords", "business_impact_keywords",
-  "long_term_keywords",
+  "long_term_keywords", "nondev_title_phrases", "nondev_skills", "dev_keywords",
 ] as const satisfies readonly (keyof ScoringRules)[];
 
 export type ScoringNumberKey = (typeof NUMBER_KEYS)[number];
@@ -205,6 +280,61 @@ function phraseFinder(phrases: string[]) {
   return (text: string) => res.filter((r) => r.re.test(text)).map((r) => r.p);
 }
 
+/** Removes the phrases from the text (so "business development" no longer reads as "development"). */
+function phraseStripper(phrases: string[]) {
+  const list = phrases.map((p) => p.trim().toLowerCase()).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!list.length) return (text: string) => text;
+  const re = new RegExp(`(^|[^a-z0-9])(?:${list.map(escapeRegex).join("|")})(?:es|s)?(?![a-z0-9])`, "gi");
+  return (text: string) => text.replace(re, "$1 ");
+}
+
+// Upwork categories, when the job carries one.
+const NONDEV_CATEGORY = /sales|marketing|admin|customer service|design|creative|writing|translation|accounting/i;
+const DEV_CATEGORY = /web, mobile|software|it & networking|data science|engineering/i;
+
+/** Relevance check: a reason when the job is not development work, else null. */
+export function makeRelevance(rules: ScoringRules) {
+  const devWords = [
+    ...rules.dev_keywords, ...rules.automation_keywords, ...rules.ai_keywords, ...rules.voice_keywords,
+    ...rules.stack_keywords,
+  ];
+  const find = {
+    nonTitle: phraseFinder(rules.nondev_title_phrases),
+    nonSkill: phraseFinder(rules.nondev_skills),
+    dev: phraseFinder(devWords),
+  };
+  const strip = {
+    title: phraseStripper(rules.nondev_title_phrases),
+    skill: phraseStripper(rules.nondev_skills),
+  };
+  return function relevance(job: Pick<ScoutJobRow, "title" | "skills" | "category">): string | null {
+    const title = job.title ?? "";
+    const titleNon = find.nonTitle(title);
+    const titleDev = find.dev(strip.title(title));
+    const skillNon: string[] = [];
+    let skillDev = 0;
+    for (const skill of job.skills ?? []) {
+      // A skill counts once. One with both kinds of words ("Salesforce Sales
+      // Cloud", "UX/UI Design Software") counts for neither side.
+      const isDev = find.dev(strip.skill(skill)).length > 0;
+      const isNon = find.nonSkill(skill).length > 0;
+      if (isDev && !isNon) skillDev += 1;
+      else if (isNon && !isDev) skillNon.push(skill);
+    }
+    const cat = job.category ?? "";
+    const catNon = cat && NONDEV_CATEGORY.test(cat) && !DEV_CATEGORY.test(cat) ? 3 : 0;
+    const catDev = cat && DEV_CATEGORY.test(cat) ? 3 : 0;
+    if (!titleNon.length && skillNon.length < 2 && !catNon) return null;
+    const non = 3 * Math.min(titleNon.length, 3) + skillNon.length + catNon;
+    const dev = 3 * Math.min(titleDev.length, 3) + skillDev + catDev;
+    // With no non-dev words in the title, the skills alone must outweigh the
+    // development signal two to one.
+    if (titleNon.length ? non <= dev : non < 2 * dev) return null;
+    const why = titleNon.length ? quote(titleNon) : quote(skillNon);
+    return `Not development work: ${why}`;
+  };
+}
+
 function quote(list: string[], max = 3) {
   const shown = list.slice(0, max).map((x) => `“${x}”`).join(", ");
   return list.length > max ? `${shown} +${list.length - max}` : shown;
@@ -232,7 +362,10 @@ export function makeScorer(rules: ScoringRules) {
     usBased: phraseFinder(rules.us_based_phrases),
   };
 
+  const relevance = makeRelevance(rules);
+
   return function scoreJob(job: ScoutJobRow, now: number): JobScore {
+    const killReason = relevance(job);
     const reasons: Reason[] = [];
     const raw: Record<Part, number> = { fit: 0, budget: 0, client: 0, timing: 0 };
     let penalty = 0;
@@ -382,6 +515,9 @@ export function makeScorer(rules: ScoringRules) {
     reasons.sort(
       (a, b) => order[a.kind] - order[b.kind] || Math.abs(b.points ?? 0) - Math.abs(a.points ?? 0)
     );
-    return { tier: tierOf, score: Math.round(score), parts, penalty, blocked, reasons, checked };
+    return {
+      tier: tierOf, killed: killReason != null, killReason, score: Math.round(score), parts, penalty, blocked, reasons,
+      checked,
+    };
   };
 }

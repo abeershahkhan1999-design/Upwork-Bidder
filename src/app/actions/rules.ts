@@ -97,7 +97,7 @@ export async function saveScoring(input: ScoringRules) {
     throw new Error("The Maybe score can’t be higher than the Must do score.");
   }
   for (const key of SCORING_LIST_KEYS) {
-    const list = cleanList(Array.isArray(input[key]) ? input[key] : [], 80);
+    const list = cleanList(Array.isArray(input[key]) ? input[key] : [], 200);
     const same =
       list.length === DEFAULT_SCORING[key].length &&
       list.every((x, i) => x.toLowerCase() === DEFAULT_SCORING[key][i].toLowerCase());

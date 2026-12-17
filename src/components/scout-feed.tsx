@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  Ban,
   Bell,
   BellOff,
   Briefcase,
@@ -56,7 +57,7 @@ import {
   type Tier,
 } from "@/lib/scoring";
 
-type FeedTab = Tier | "all" | "high" | "business";
+type FeedTab = Tier | "all" | "high" | "business" | "killed";
 
 export interface ScoutSearchChip {
   id: string;
@@ -633,9 +634,13 @@ export function ScoutFeed({
     return m;
   }, [jobs, scoreJob, now]);
   const tierOf = useMemo(() => (j: ScoutJobRow) => scores.get(j.upwork_id)?.tier ?? "unsure", [scores]);
+  // Not development work (sales, VA, marketing, video, design-only...): only in Auto-killed.
+  const isKilled = useMemo(() => (j: ScoutJobRow) => scores.get(j.upwork_id)?.killed ?? false, [scores]);
 
   const inTab = useMemo(() => {
     return (j: ScoutJobRow) => {
+      if (tab === "killed") return isKilled(j);
+      if (isKilled(j)) return false;
       if (tab === "must" || tab === "maybe" || tab === "unsure") return tierOf(j) === tab;
       return (
         tab === "all" ||
@@ -643,17 +648,21 @@ export function ScoutFeed({
         (tab === "business" && mentionsBusiness(j))
       );
     };
-  }, [tab, band, bands, rules, mentionsBusiness, tierOf]);
+  }, [tab, band, bands, rules, mentionsBusiness, tierOf, isKilled]);
   const tabCounts = useMemo(() => {
-    const c: Record<FeedTab, number> = { must: 0, maybe: 0, unsure: 0, all: 0, high: 0, business: 0 };
+    const c: Record<FeedTab, number> = { must: 0, maybe: 0, unsure: 0, all: 0, high: 0, business: 0, killed: 0 };
     for (const j of jobs) {
+      if (isKilled(j)) {
+        c.killed += 1;
+        continue;
+      }
       c[tierOf(j)] += 1;
       c.all += 1;
       if (isHighPaying(j, rules)) c.high += 1;
       if (mentionsBusiness(j)) c.business += 1;
     }
     return c;
-  }, [jobs, rules, mentionsBusiness, tierOf]);
+  }, [jobs, rules, mentionsBusiness, tierOf, isKilled]);
   const searchCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const j of jobs) for (const id of j.search_ids) m.set(id, (m.get(id) ?? 0) + 1);
@@ -849,7 +858,7 @@ export function ScoutFeed({
           color="#7f56d9"
           label="Must do"
           value={<CountUp value={tabCounts.must} />}
-          sub={`${tabCounts.maybe} maybe · ${tabCounts.unsure} not sure`}
+          sub={`${tabCounts.maybe} maybe · ${tabCounts.unsure} not sure · ${tabCounts.killed} auto-killed`}
         />
         <Stat
           delay={240}
@@ -944,6 +953,7 @@ export function ScoutFeed({
                 ["all", "All jobs", <Briefcase key="i" size={15} />],
                 ["high", "Highest paying", <DollarSign key="i" size={15} />],
                 ["business", "Business", <Building2 key="i" size={15} />],
+                ["killed", "Auto-killed", <Ban key="i" size={15} />],
               ] as const
             ).map(([key, label, icon]) => (
               <button
@@ -979,11 +989,26 @@ export function ScoutFeed({
               </Link>
             </div>
           )}
-          {(tab === "must" || tab === "maybe" || tab === "unsure" || tab === "all") && (
+          {tab === "all" && (
+            <div className="tab-note all-note">
+              <span>{TAB_NOTE.all}</span>
+              <span className="tier-mix">
+                {(["must", "maybe", "unsure"] as const).map((t) => (
+                  <button key={t} type="button" className={`tier-mix-chip tier-mix-chip--${t}`} onClick={() => setTab(t)}>
+                    <b>{tabCounts[t]}</b> {TIER_LABEL[t]}
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
+          {(tab === "must" || tab === "maybe" || tab === "unsure" || tab === "killed") && (
             <div className="tab-note">
               {TAB_NOTE[tab]}
-              <Link href="/rules#scoring" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
-                Scoring rules
+              <Link
+                href={tab === "killed" ? "/rules#autokill" : "/rules#scoring"}
+                style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}
+              >
+                {tab === "killed" ? "Auto-kill words" : "Scoring rules"}
               </Link>
             </div>
           )}
@@ -1097,11 +1122,13 @@ export function ScoutFeed({
   );
 }
 
-const TAB_NOTE: Record<Tier | "all", string> = {
+const TAB_NOTE: Record<Tier | "all" | "killed", string> = {
   must: "Score 70 or more: strong fit, healthy client, fair budget, still early. Bid on these first.",
   maybe: "Score 45 to 69: worth a bid, but read the reasons and check the job before spending Connects.",
   unsure: "Score under 45, or a deal-breaker (hired already, unverified client, agencies not allowed…). Listed so you can check the reasons.",
-  all: "Every job from your saved searches, highest score first.",
+  all: "Every development job from your saved searches, best score first. Non-development work is in Auto-killed.",
+  killed:
+    "Not development work: sales, cold calling, appointment setting, virtual assistants, admin, customer service, marketing, video, design-only, writing. Kept out of every other list. Wrong call? Edit the words under Auto-kill on the Rules page.",
 };
 
 const EMPTY_TAB: Record<FeedTab, string> = {
@@ -1111,12 +1138,25 @@ const EMPTY_TAB: Record<FeedTab, string> = {
   all: "No jobs here",
   high: "No high-paying jobs right now",
   business: "No business jobs right now",
+  killed: "Nothing auto-killed",
 };
 
 const PARTS: Part[] = ["fit", "budget", "client", "timing"];
 
 // Score ring + label: the first thing to read on a card.
 function ScoreBadge({ score, onClick }: { score: JobScore; onClick: () => void }) {
+  if (score.killed)
+    return (
+      <button type="button" className="tier tier--killed" onClick={onClick} title={score.killReason ?? undefined}>
+        <span className="score-ring score-ring--killed">
+          <Ban size={16} />
+        </span>
+        <span className="tier-text">
+          <strong>Auto-killed</strong>
+          <small>Not development work</small>
+        </span>
+      </button>
+    );
   return (
     <button
       type="button"
@@ -1163,11 +1203,17 @@ function ScoreParts({ score }: { score: JobScore }) {
 // The reasons behind a job's score: deal-breakers and concerns first, then
 // the strongest positives. A few chips until clicked.
 function WhyRow({ score, expanded, onToggle }: { score: JobScore; expanded: boolean; onToggle: () => void }) {
-  if (!score.reasons.length) return null;
-  const shown = expanded ? score.reasons : score.reasons.slice(0, 4);
+  if (!score.reasons.length && !score.killReason) return null;
+  const shown = expanded ? score.reasons : score.killed ? [] : score.reasons.slice(0, 4);
   const hidden = score.reasons.length - shown.length;
   return (
     <div className="why-row">
+      {score.killReason && (
+        <span className="why why--killed">
+          <b>Auto-killed</b>
+          {score.killReason}
+        </span>
+      )}
       {shown.map((r, i) => (
         <span key={i} className={`why why--${r.kind}`}>
           {r.kind === "block" && <b>Deal-breaker</b>}
@@ -1257,7 +1303,7 @@ function JobCard({
 
   return (
     <article
-      className={`job${isLive ? " job--live" : ""}${unopened ? " job--unopened" : ""}${score ? ` job--${score.tier}` : ""}`}
+      className={`job${isLive ? " job--live" : ""}${unopened ? " job--unopened" : ""}${score ? ` job--${score.killed ? "killed" : score.tier}` : ""}`}
       style={{ animationDelay: isLive ? undefined : `${delay}ms` }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
