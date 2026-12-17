@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { ScoutJobRow, ScoutSearchRow } from "@/lib/database.types";
+import type { ScoutJobDetailKey, ScoutJobRow, ScoutSearchRow } from "@/lib/database.types";
 
 // Upwork GraphQL API — https://www.upwork.com/developer/documentation/graphql/api/docs/index.html
 // OAuth2 Authorization Code grant. Access tokens live 24h; refresh tokens live
@@ -236,7 +236,7 @@ export function buildSearchFilter(search: ScoutSearchRow) {
   return filter;
 }
 
-export type ScoutJobInsert = Omit<ScoutJobRow, "first_seen_at" | "last_seen_at" | "search_ids">;
+export type ScoutJobInsert = Omit<ScoutJobRow, "first_seen_at" | "last_seen_at" | "search_ids" | ScoutJobDetailKey>;
 
 function toJob(n: SearchNode): ScoutJobInsert {
   const fixed = num(n.amount);

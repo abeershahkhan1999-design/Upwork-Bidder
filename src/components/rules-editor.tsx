@@ -6,7 +6,7 @@ import { Check, X } from "lucide-react";
 import { saveRules } from "@/app/actions/rules";
 import { bandLabel, slabBands, type FeedRules } from "@/lib/rules";
 
-function PillInput({
+export function PillInput({
   values,
   onChange,
   placeholder,

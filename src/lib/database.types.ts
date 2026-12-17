@@ -49,6 +49,8 @@ export type ScoutRulesRow = {
   blocked_countries: string[];
   skip_blocked_on_import: boolean;
   exclude_keywords: string[];
+  /** Scoring settings the team changed; the rest use DEFAULT_SCORING. */
+  scoring: Record<string, unknown>;
   updated_by: string | null;
   updated_at: string;
 }
@@ -77,11 +79,32 @@ export type ScoutJobRow = {
   client_feedback: number | null;
   client_reviews: number | null;
   client_verified: boolean | null;
+  // Client details for the scoring engine (supabase/scoring.sql)
+  invites_sent: number | null;
+  interviewing: number | null;
+  hired_on_job: number | null;
+  offers_on_job: number | null;
+  client_jobs_posted: number | null;
+  client_jobs_hired: number | null;
+  client_hire_rate: number | null;
+  client_open_jobs: number | null;
+  client_hours: number | null;
+  contractor_type: string | null;
+  preferred_locations: string | null;
+  job_status: string | null;
+  details_at: string | null;
+  details_tries: number;
   published_at: string;
   first_seen_at: string;
   last_seen_at: string;
   search_ids: string[];
 }
+
+/** Filled in later by ingest_job_details (supabase/scoring.sql). */
+export type ScoutJobDetailKey =
+  | "invites_sent" | "interviewing" | "hired_on_job" | "offers_on_job" | "client_jobs_posted"
+  | "client_jobs_hired" | "client_hire_rate" | "client_open_jobs" | "client_hours" | "contractor_type"
+  | "preferred_locations" | "job_status" | "details_at" | "details_tries";
 
 export type ScoutRunRow = {
   id: number;
@@ -296,8 +319,8 @@ export interface Database {
       };
       scout_jobs: {
         Row: ScoutJobRow;
-        Insert: Omit<ScoutJobRow, "first_seen_at" | "last_seen_at"> &
-          Partial<Pick<ScoutJobRow, "first_seen_at" | "last_seen_at">>;
+        Insert: Omit<ScoutJobRow, "first_seen_at" | "last_seen_at" | ScoutJobDetailKey> &
+          Partial<Pick<ScoutJobRow, "first_seen_at" | "last_seen_at" | ScoutJobDetailKey>>;
         Update: Partial<ScoutJobRow>;
         Relationships: [];
       };

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { RulesEditor } from "@/components/rules-editor";
-import { DEFAULT_RULES, type FeedRules } from "@/lib/rules";
+import { ScoringEditor } from "@/components/scoring-editor";
+import { resolveScoring } from "@/lib/scoring";
+import { DEFAULT_RULES, RULES_COLUMNS, type FeedRules } from "@/lib/rules";
 
 export const metadata: Metadata = { title: "Rules · Qualix Scout" };
 
@@ -24,6 +26,10 @@ const STEPS: { title: string; body: string }[] = [
     body: "Jobs from clients in a blocked country (they never appear in any tab), jobs already in the portal, jobs containing a search’s “exclude” words, and jobs containing a Never import word.",
   },
   {
+    title: "Client details",
+    body: "Right after each import, Claude opens the newest jobs (up to 20 per sync) to read what search results leave out: hire rate, invites, interviews, whether the client only wants independent freelancers, and preferred freelancer locations. The scoring engine below uses them.",
+  },
+  {
     title: "How long jobs stay",
     body: "7 days after they first arrive, then they are deleted automatically.",
   },
@@ -34,7 +40,7 @@ export default async function RulesPage() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("scout_rules")
-    .select("high_pay_slabs, business_keywords, blocked_countries, skip_blocked_on_import, exclude_keywords")
+    .select(RULES_COLUMNS)
     .eq("id", 1)
     .maybeSingle();
   const rules: FeedRules = (data as FeedRules | null) ?? DEFAULT_RULES;
@@ -47,7 +53,8 @@ export default async function RulesPage() {
             <span className="gradient-text">Rules</span>
           </h1>
           <p style={{ margin: "8px 0 0", color: "var(--color-neutral-600)", maxWidth: "70ch" }}>
-            How Qualix Scout picks up jobs, and the rules behind the Highest paying and Business tabs.
+            How Qualix Scout picks up jobs, how the scoring engine decides which ones to bid on first, and the rules
+            behind the Highest paying and Business tabs.
           </p>
         </div>
       </div>
@@ -65,6 +72,8 @@ export default async function RulesPage() {
           ))}
         </div>
       </div>
+
+      <ScoringEditor scoring={resolveScoring(rules.scoring)} canEdit={profile.role !== "bidder"} />
 
       <RulesEditor rules={rules} canEdit={profile.role !== "bidder"} />
     </div>

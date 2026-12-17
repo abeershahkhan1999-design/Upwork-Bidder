@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  Ban,
   Bell,
   BellOff,
   Briefcase,
@@ -15,11 +16,14 @@ import {
   DollarSign,
   CheckCheck,
   ExternalLink,
+  Eye,
+  Flame,
   Inbox,
   MapPin,
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   Star,
@@ -41,6 +45,9 @@ import {
   slabBands,
   type FeedRules,
 } from "@/lib/rules";
+import { makeScorer, resolveScoring, VERDICT_LABEL, type JobScore, type Verdict } from "@/lib/scoring";
+
+type FeedTab = Verdict | "all" | "high" | "business";
 
 export interface ScoutSearchChip {
   id: string;
@@ -222,14 +229,15 @@ export function ScoutFeed({
   const [arrival, setArrival] = useState<{ count: number; title: string; key: number } | null>(null);
 
   const [searchFilter, setSearchFilter] = useState<string>(initialSearch);
-  // Tabs above the list: every job, the big fixed-price ones, or business posts.
-  const [tab, setTab] = useState<"all" | "high" | "business">("all");
+  // Tabs above the list: the scoring engine's lists (Must do, Post, Watch,
+  // Killed), every job worth a look, the big fixed-price ones, or business posts.
+  const [tab, setTab] = useState<FeedTab>("strong");
   const [band, setBand] = useState<number | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "hourly" | "fixed">("all");
   const [text, setText] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [levels, setLevels] = useState<Set<string>>(new Set());
-  const [sort, setSort] = useState<"newest" | "budget">("newest");
+  const [sort, setSort] = useState<"score" | "newest" | "budget">("score");
   const [toast, setToast] = useState<{ count: number; key: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // "Refresh jobs": starts the Claude sync task; done when its run row lands
@@ -388,10 +396,18 @@ export function ScoutFeed({
   // The newest sync whose jobs this tab has pulled in (kept apart from
   // lastRun, which the Refresh panel also moves).
   const pulledRunIdRef = useRef<number>(Number(initialRun?.id ?? 0));
+  // Newest details_at we hold: client details (hire rate, invites…) land a
+  // minute or two after the job itself and move it between lists.
+  const newestDetailsRef = useRef("");
   useEffect(() => {
     let max = "";
-    for (const j of allJobs) if (j.first_seen_at > max) max = j.first_seen_at;
+    let maxDetails = "";
+    for (const j of allJobs) {
+      if (j.first_seen_at > max) max = j.first_seen_at;
+      if (j.details_at && j.details_at > maxDetails) maxDetails = j.details_at;
+    }
     newestSeenRef.current = max;
+    if (maxDetails > newestDetailsRef.current) newestDetailsRef.current = maxDetails;
     jobIdsRef.current = new Set(allJobs.map((j) => j.upwork_id));
   }, [allJobs]);
 
@@ -430,11 +446,29 @@ export function ScoutFeed({
         setToast((prev) => ({ count: (prev?.count ?? 0) + added.length, key: (prev?.key ?? 0) + 1 }));
       }
     }
+    async function pullDetails() {
+      let q = supabase
+        .from("scout_jobs")
+        .select("*")
+        .filter("search_ids", "neq", "{}")
+        .not("details_at", "is", null)
+        .order("details_at", { ascending: false })
+        .limit(300);
+      if (newestDetailsRef.current) q = q.gt("details_at", newestDetailsRef.current);
+      const { data } = await q;
+      const updated = (data ?? []) as ScoutJobRow[];
+      if (!updated.length) return;
+      for (const j of updated) if (j.details_at && j.details_at > newestDetailsRef.current) newestDetailsRef.current = j.details_at;
+      const byId = new Map(updated.map((j) => [j.upwork_id, j]));
+      // Only jobs this tab already holds; brand-new ones come through pullNewJobs.
+      setJobs((prev) => prev.map((j) => byId.get(j.upwork_id) ?? j));
+    }
     async function check() {
       if (busy || document.visibilityState !== "visible") return;
       busy = true;
       setNow(Date.now());
       try {
+        await pullDetails();
         const { data } = await supabase
           .from("scout_runs")
           .select("*")
@@ -531,20 +565,41 @@ export function ScoutFeed({
 
   const bands = useMemo(() => slabBands(rules), [rules]);
   const mentionsBusiness = useMemo(() => keywordMatcher(rules.business_keywords), [rules]);
+
+  // Scoring engine (Rules page → Scoring): verdict, score and reasons per job.
+  // Re-scored as time passes, since freshness and the watch window count.
+  const scoreJob = useMemo(() => makeScorer(resolveScoring(rules.scoring)), [rules]);
+  const scores = useMemo(() => {
+    const m = new Map<string, JobScore>();
+    for (const j of jobs) m.set(j.upwork_id, scoreJob(j, now));
+    return m;
+  }, [jobs, scoreJob, now]);
+  const verdictOf = useMemo(() => (j: ScoutJobRow) => scores.get(j.upwork_id)?.verdict ?? "watch", [scores]);
+
   const inTab = useMemo(() => {
-    return (j: ScoutJobRow) =>
-      tab === "all" ||
-      (tab === "high" && isHighPaying(j, rules) && (band == null || inBand(j, bands[band] ?? [0, null]))) ||
-      (tab === "business" && mentionsBusiness(j));
-  }, [tab, band, bands, rules, mentionsBusiness]);
-  const tabCounts = useMemo(
-    () => ({
-      all: jobs.length,
-      high: jobs.filter((j) => isHighPaying(j, rules)).length,
-      business: jobs.filter(mentionsBusiness).length,
-    }),
-    [jobs, rules, mentionsBusiness]
-  );
+    return (j: ScoutJobRow) => {
+      const v = verdictOf(j);
+      if (tab === "strong" || tab === "post" || tab === "watch" || tab === "kill") return v === tab;
+      if (v === "kill") return false;
+      return (
+        tab === "all" ||
+        (tab === "high" && isHighPaying(j, rules) && (band == null || inBand(j, bands[band] ?? [0, null]))) ||
+        (tab === "business" && mentionsBusiness(j))
+      );
+    };
+  }, [tab, band, bands, rules, mentionsBusiness, verdictOf]);
+  const tabCounts = useMemo(() => {
+    const c: Record<FeedTab, number> = { strong: 0, post: 0, watch: 0, kill: 0, all: 0, high: 0, business: 0 };
+    for (const j of jobs) {
+      const v = verdictOf(j);
+      c[v] += 1;
+      if (v === "kill") continue;
+      c.all += 1;
+      if (isHighPaying(j, rules)) c.high += 1;
+      if (mentionsBusiness(j)) c.business += 1;
+    }
+    return c;
+  }, [jobs, rules, mentionsBusiness, verdictOf]);
   const searchCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const j of jobs) for (const id of j.search_ids) m.set(id, (m.get(id) ?? 0) + 1);
@@ -564,9 +619,14 @@ export function ScoutFeed({
       )
       .filter((j) => !q || `${j.title}\n${j.description}\n${j.skills.join(" ")}`.toLowerCase().includes(q))
       .sort((a, b) =>
-        sort === "budget" ? budgetScore(b) - budgetScore(a) : b.published_at.localeCompare(a.published_at)
+        sort === "budget"
+          ? budgetScore(b) - budgetScore(a)
+          : sort === "score"
+            ? (scores.get(b.upwork_id)?.score ?? 0) - (scores.get(a.upwork_id)?.score ?? 0) ||
+              b.published_at.localeCompare(a.published_at)
+            : b.published_at.localeCompare(a.published_at)
       );
-  }, [jobs, inTab, searchFilter, typeFilter, verifiedOnly, levels, text, sort, unopenedOnly, opened, seenCutoff]);
+  }, [jobs, inTab, searchFilter, typeFilter, verifiedOnly, levels, text, sort, unopenedOnly, opened, seenCutoff, scores]);
 
   // Long lists render in pages; any filter change starts again from the top.
   const listKey = `${tab}|${band}|${typeFilter}|${verifiedOnly}|${[...levels].join(",")}|${searchFilter}|${sort}|${unopenedOnly}|${text}`;
@@ -680,12 +740,12 @@ export function ScoutFeed({
         />
         <Stat
           delay={180}
-          icon={<ShieldCheck size={15} />}
+          icon={<Flame size={15} />}
           tint="#f4ebff"
           color="#7f56d9"
-          label="Payment verified"
-          value={jobs.length ? <CountUp value={Math.round((verifiedCount / jobs.length) * 100)} suffix="%" /> : "—"}
-          sub={`${verifiedCount} of ${jobs.length} clients`}
+          label="Must do"
+          value={<CountUp value={tabCounts.strong} />}
+          sub={`${tabCounts.post} to post · ${tabCounts.watch} watching`}
         />
         <Stat
           delay={240}
@@ -774,16 +834,20 @@ export function ScoutFeed({
           <div className="feed-tabs rise" role="tablist" aria-label="Job lists" style={{ animationDelay: "160ms" }}>
             {(
               [
+                ["strong", VERDICT_LABEL.strong, <Flame key="i" size={15} />],
+                ["post", VERDICT_LABEL.post, <Send key="i" size={15} />],
+                ["watch", VERDICT_LABEL.watch, <Eye key="i" size={15} />],
                 ["all", "All jobs", <Briefcase key="i" size={15} />],
                 ["high", "Highest paying", <DollarSign key="i" size={15} />],
                 ["business", "Business", <Building2 key="i" size={15} />],
+                ["kill", VERDICT_LABEL.kill, <Ban key="i" size={15} />],
               ] as const
             ).map(([key, label, icon]) => (
               <button
                 key={key}
                 type="button"
                 role="tab"
-                className="feed-tab"
+                className={`feed-tab feed-tab--${key}`}
                 aria-selected={tab === key}
                 onClick={() => {
                   setTab(key);
@@ -809,6 +873,14 @@ export function ScoutFeed({
               ))}
               <Link href="/rules" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
                 Edit slabs
+              </Link>
+            </div>
+          )}
+          {(tab === "strong" || tab === "post" || tab === "watch" || tab === "kill" || tab === "all") && (
+            <div className="tab-note">
+              {TAB_NOTE[tab]}
+              <Link href="/rules#scoring" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
+                Scoring rules
               </Link>
             </div>
           )}
@@ -852,7 +924,10 @@ export function ScoutFeed({
                 </button>
               )}
             </div>
-            <div className="seg" style={{ width: 230 }}>
+            <div className="seg" style={{ width: 300 }}>
+              <button type="button" aria-pressed={sort === "score"} onClick={() => setSort("score")}>
+                Best score
+              </button>
               <button type="button" aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>
                 Newest
               </button>
@@ -866,16 +941,18 @@ export function ScoutFeed({
             <div className="empty rise">
               <div className="empty-icon">{jobs.length ? <Search size={22} /> : <Inbox size={22} />}</div>
               <div style={{ fontFamily: "var(--font-heading)", fontWeight: 600, fontSize: 17 }}>
-                {jobs.length ? "No jobs match these filters" : "No jobs yet"}
+                {jobs.length ? (filtersOn ? "No jobs match these filters" : EMPTY_TAB[tab]) : "No jobs yet"}
               </div>
               <p style={{ margin: 0, fontSize: 14, color: "var(--color-neutral-600)", maxWidth: "42ch" }}>
                 {jobs.length
-                  ? "Try removing a filter to see more."
+                  ? filtersOn
+                    ? "Try removing a filter to see more."
+                    : "Check the other tabs. Jobs move between lists as client details arrive."
                   : searches.some((s) => s.active)
                     ? "Jobs from your saved searches land here every hour, or press Refresh jobs to fetch them now."
                     : "Add a saved search on the Searching page. Claude then brings its newest jobs here every hour."}
               </p>
-              {jobs.length > 0 && (
+              {jobs.length > 0 && filtersOn && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters} style={{ marginTop: 4 }}>
                   <RotateCcw size={14} /> Reset filters
                 </button>
@@ -890,6 +967,7 @@ export function ScoutFeed({
                 <JobCard
                   key={j.upwork_id}
                   job={j}
+                  score={scores.get(j.upwork_id)}
                   now={now}
                   isLive={liveIds.has(j.upwork_id)}
                   unopened={isUnopened(j)}
@@ -912,6 +990,56 @@ export function ScoutFeed({
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+const TAB_NOTE: Record<"strong" | "post" | "watch" | "kill" | "all", string> = {
+  strong:
+    "Bid on these first: every required check passed, the score is high, and it matches work we have done (healthcare, automation, voice, our stack, a past project) or the client wants US-based talent.",
+  post: "Good fit and every required check passed. Post to Slack for a proposal.",
+  watch:
+    "One concern is still open (missing hire rate or reviews, early invites, weak signals). Re-check before spending Connects; after the watch window they move to Killed.",
+  kill: "Failed a hard rule. Hidden from every other tab, and listed here so you can check the reasons.",
+  all: "Every job that is not killed, from all your saved searches.",
+};
+
+const EMPTY_TAB: Record<FeedTab, string> = {
+  strong: "No must-do jobs right now",
+  post: "Nothing to post right now",
+  watch: "Nothing on watch",
+  kill: "No killed jobs",
+  all: "No jobs here",
+  high: "No high-paying jobs right now",
+  business: "No business jobs right now",
+};
+
+const VERDICT_ICON: Record<Verdict, React.ReactNode> = {
+  strong: <Flame size={13} />,
+  post: <Send size={13} />,
+  watch: <Eye size={13} />,
+  kill: <Ban size={13} />,
+};
+
+// The reasons behind a job's list: kills and concerns first, then the
+// strongest positives. A few chips until clicked.
+function WhyRow({ score, expanded, onToggle }: { score: JobScore; expanded: boolean; onToggle: () => void }) {
+  if (!score.reasons.length) return null;
+  const shown = expanded ? score.reasons : score.reasons.slice(0, 4);
+  const hidden = score.reasons.length - shown.length;
+  return (
+    <div className="why-row">
+      {shown.map((r, i) => (
+        <span key={i} className={`why why--${r.kind}`}>
+          {r.points ? <strong>{r.points > 0 ? `+${r.points}` : r.points}</strong> : null}
+          {r.text}
+        </span>
+      ))}
+      {(hidden > 0 || expanded) && (
+        <button type="button" className="why-more" onClick={onToggle}>
+          {hidden > 0 ? `+${hidden} more` : "Show less"}
+        </button>
+      )}
     </div>
   );
 }
@@ -949,6 +1077,7 @@ function Stat({
 
 function JobCard({
   job,
+  score,
   now,
   isLive,
   unopened,
@@ -957,6 +1086,7 @@ function JobCard({
   delay,
 }: {
   job: ScoutJobRow;
+  score: JobScore | undefined;
   now: number;
   isLive: boolean;
   unopened: boolean;
@@ -965,6 +1095,7 @@ function JobCard({
   delay: number;
 }) {
   const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState(false);
   const [copied, setCopied] = useState(false);
   const ageMin = (now - Date.parse(job.published_at)) / 60_000;
   const fresh = ageMin < 60;
@@ -989,8 +1120,20 @@ function JobCard({
       className={`job${isLive ? " job--live" : ""}${unopened ? " job--unopened" : ""}`}
       style={{ animationDelay: isLive ? undefined : `${delay}ms` }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         {unopened && <span className="unread-dot" title="You haven’t opened this job yet" />}
+        {score && (
+          <button
+            type="button"
+            className={`verdict verdict--${score.verdict}`}
+            onClick={() => setWhy((w) => !w)}
+            title="Why this list? Click to see every reason"
+          >
+            {VERDICT_ICON[score.verdict]}
+            {VERDICT_LABEL[score.verdict]}
+            {score.verdict !== "kill" && <span className="verdict-score">{score.score}</span>}
+          </button>
+        )}
         <span className={`time-chip${fresh ? " time-chip--fresh" : ""}`}>
           <Clock size={13} /> Posted {ago(job.published_at, now)}
         </span>
@@ -1044,6 +1187,8 @@ function JobCard({
           </span>
         )}
       </div>
+
+      {score && <WhyRow score={score} expanded={why} onToggle={() => setWhy((w) => !w)} />}
 
       {description && (
         <p
@@ -1103,6 +1248,13 @@ function JobCard({
           <span>No spend yet</span>
         )}
         {job.client_total_hires != null && <span>{job.client_total_hires} hires</span>}
+        {job.client_hire_rate != null && <span>{Math.round(Number(job.client_hire_rate))}% hire rate</span>}
+        {job.invites_sent != null && (
+          <span>
+            {job.invites_sent} invite{job.invites_sent === 1 ? "" : "s"}
+          </span>
+        )}
+        {Number(job.interviewing ?? 0) > 0 && <span>{job.interviewing} interviewing</span>}
         {job.client_country && (
           <span>
             <MapPin size={13} /> {job.client_country}

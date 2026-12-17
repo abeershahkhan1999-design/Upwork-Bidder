@@ -112,6 +112,18 @@ on its own page.
   keywords, blocked client countries (never imported, hidden in every
   tab) and never-import words. Run after
   `opened.sql`.
+- `supabase/scoring.sql` — the **scoring engine** data. The import
+  (`ingest_connector_jobs`, now defined here) returns `need_details`: up to 15
+  of the newest jobs worth opening, which the sync opens with `find_jobs get`
+  in batches of 5 (Upwork refuses more at once) and sends to
+  `ingest_job_details()` — hire rate, invites, interviews, "independent /
+  individuals only", preferred freelancer locations, open or closed. Adds
+  `scout_rules.scoring` (only the values changed on the Rules page). The feed
+  scores every job in the browser with `src/lib/scoring.ts` (the team's
+  Kill / Watch / Post / Strong post rules doc; the bidding profile is
+  US-based, so a US-only client is a plus and location never kills a job)
+  and lists them in the **Must do**, **Post**, **Watch** and **Killed** tabs,
+  best score first. Run after `searches.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,

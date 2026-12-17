@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ScoutFeed } from "@/components/scout-feed";
-import { DEFAULT_RULES, type FeedRules } from "@/lib/rules";
+import { DEFAULT_RULES, RULES_COLUMNS, type FeedRules } from "@/lib/rules";
 import type { ScoutJobRow, ScoutRunRow, ScoutSearchRow } from "@/lib/database.types";
 
 export const metadata: Metadata = { title: "Jobs · Qualix Scout" };
@@ -51,7 +51,7 @@ export default async function ScoutPage({
     supabase.from("scout_seen_marks").select("seen_before").maybeSingle(),
     supabase
       .from("scout_rules")
-      .select("high_pay_slabs, business_keywords, blocked_countries, skip_blocked_on_import, exclude_keywords")
+      .select(RULES_COLUMNS)
       .eq("id", 1)
       .maybeSingle(),
   ]);

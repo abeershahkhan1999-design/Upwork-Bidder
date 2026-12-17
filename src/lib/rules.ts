@@ -4,8 +4,12 @@ import type { ScoutJobRow, ScoutRulesRow } from "@/lib/database.types";
 
 export type FeedRules = Pick<
   ScoutRulesRow,
-  "high_pay_slabs" | "business_keywords" | "blocked_countries" | "skip_blocked_on_import" | "exclude_keywords"
+  "high_pay_slabs" | "business_keywords" | "blocked_countries" | "skip_blocked_on_import" | "exclude_keywords" | "scoring"
 >;
+
+/** Columns to select for FeedRules. */
+export const RULES_COLUMNS =
+  "high_pay_slabs, business_keywords, blocked_countries, skip_blocked_on_import, exclude_keywords, scoring";
 
 export const DEFAULT_RULES: FeedRules = {
   high_pay_slabs: [4000, 10000, 25000],
@@ -13,6 +17,7 @@ export const DEFAULT_RULES: FeedRules = {
   blocked_countries: ["India"],
   skip_blocked_on_import: true,
   exclude_keywords: [],
+  scoring: {},
 };
 
 export function highPayMin(rules: FeedRules) {
