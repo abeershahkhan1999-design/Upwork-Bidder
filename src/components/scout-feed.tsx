@@ -194,7 +194,14 @@ export function ScoutFeed({
   serverNow: number;
 }) {
   const router = useRouter();
-  const [jobs, setJobs] = useState(initialJobs);
+  const [allJobs, setJobs] = useState(initialJobs);
+  // Clients in the Rules page's blocked countries are hidden everywhere.
+  const blocked = useMemo(() => blockedCountrySet(rules), [rules]);
+  const jobs = useMemo(() => allJobs.filter((j) => !isBlockedCountry(j, blocked)), [allJobs, blocked]);
+  const blockedRef = useRef(blocked);
+  useEffect(() => {
+    blockedRef.current = blocked;
+  }, [blocked]);
   const [prevInitial, setPrevInitial] = useState(initialJobs);
   const [lastRun, setLastRun] = useState(initialRun);
   const [prevRun, setPrevRun] = useState(initialRun);
@@ -303,8 +310,10 @@ export function ScoutFeed({
   // dropping jobs that arrived over realtime in the meantime.
   if (initialJobs !== prevInitial) {
     setPrevInitial(initialJobs);
-    const byId = new Map(jobs.map((j) => [j.upwork_id, j]));
-    const fresh = initialJobs.filter((j) => !byId.has(j.upwork_id)).map((j) => j.upwork_id);
+    const byId = new Map(allJobs.map((j) => [j.upwork_id, j]));
+    const fresh = initialJobs
+      .filter((j) => !byId.has(j.upwork_id) && !isBlockedCountry(j, blocked))
+      .map((j) => j.upwork_id);
     for (const j of initialJobs) byId.set(j.upwork_id, j);
     setJobs([...byId.values()]);
     if (fresh.length) {
@@ -340,7 +349,7 @@ export function ScoutFeed({
       .channel("scout-feed")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "scout_jobs" }, (payload) => {
         const job = payload.new as ScoutJobRow;
-        if (!job.search_ids?.length) return;
+        if (!job.search_ids?.length || isBlockedCountry(job, blockedRef.current)) return;
         setJobs((prev) => [job, ...prev.filter((j) => j.upwork_id !== job.upwork_id)]);
         setLiveIds((prev) => new Set(prev).add(job.upwork_id));
         setNow(Date.now());
@@ -381,10 +390,10 @@ export function ScoutFeed({
   const pulledRunIdRef = useRef<number>(Number(initialRun?.id ?? 0));
   useEffect(() => {
     let max = "";
-    for (const j of jobs) if (j.first_seen_at > max) max = j.first_seen_at;
+    for (const j of allJobs) if (j.first_seen_at > max) max = j.first_seen_at;
     newestSeenRef.current = max;
-    jobIdsRef.current = new Set(jobs.map((j) => j.upwork_id));
-  }, [jobs]);
+    jobIdsRef.current = new Set(allJobs.map((j) => j.upwork_id));
+  }, [allJobs]);
 
   // Background check, whether or not realtime delivers: every 20s, and the
   // moment the tab is looked at again (after sleep or hours in the
@@ -404,7 +413,9 @@ export function ScoutFeed({
       const { data } = await q;
       const fresh = (data ?? []) as ScoutJobRow[];
       if (!fresh.length) return;
-      const added = fresh.filter((j) => !jobIdsRef.current.has(j.upwork_id));
+      const added = fresh.filter(
+        (j) => !jobIdsRef.current.has(j.upwork_id) && !isBlockedCountry(j, blockedRef.current)
+      );
       for (const j of added) jobIdsRef.current.add(j.upwork_id);
       setJobs((prev) => {
         const byId = new Map(prev.map((j) => [j.upwork_id, j]));
@@ -520,21 +531,19 @@ export function ScoutFeed({
 
   const bands = useMemo(() => slabBands(rules), [rules]);
   const mentionsBusiness = useMemo(() => keywordMatcher(rules.business_keywords), [rules]);
-  const blocked = useMemo(() => blockedCountrySet(rules), [rules]);
   const inTab = useMemo(() => {
-    const isBusiness = (j: ScoutJobRow) => mentionsBusiness(j) && !isBlockedCountry(j, blocked);
     return (j: ScoutJobRow) =>
       tab === "all" ||
       (tab === "high" && isHighPaying(j, rules) && (band == null || inBand(j, bands[band] ?? [0, null]))) ||
-      (tab === "business" && isBusiness(j));
-  }, [tab, band, bands, rules, mentionsBusiness, blocked]);
+      (tab === "business" && mentionsBusiness(j));
+  }, [tab, band, bands, rules, mentionsBusiness]);
   const tabCounts = useMemo(
     () => ({
       all: jobs.length,
       high: jobs.filter((j) => isHighPaying(j, rules)).length,
-      business: jobs.filter((j) => mentionsBusiness(j) && !isBlockedCountry(j, blocked)).length,
+      business: jobs.filter(mentionsBusiness).length,
     }),
-    [jobs, rules, mentionsBusiness, blocked]
+    [jobs, rules, mentionsBusiness]
   );
   const searchCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -805,8 +814,7 @@ export function ScoutFeed({
           )}
           {tab === "business" && (
             <div className="tab-note">
-              Posts that mention {rules.business_keywords.map((k) => `“${k}”`).join(", ")}, hiding clients from{" "}
-              {rules.blocked_countries.length} blocked countries.
+              Posts that mention {rules.business_keywords.map((k) => `“${k}”`).join(", ")}.
               <Link href="/rules" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
                 Edit rules
               </Link>

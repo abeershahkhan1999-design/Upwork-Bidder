@@ -19,16 +19,17 @@ create table if not exists scout_rules (
   high_pay_slabs          integer[] not null default '{4000,10000,25000}',
   -- "Business" tab: jobs whose title or description mentions one of these.
   business_keywords       text[] not null default '{business}',
-  -- Client countries hidden from the Business tab (and from import when
-  -- skip_blocked_on_import is on).
+  -- Client countries that are never imported and never shown in any tab.
   blocked_countries       text[] not null default '{India,Pakistan,Bangladesh,Nepal,"Sri Lanka",Afghanistan,Nigeria,Kenya,Ghana,Ethiopia,Uganda,Tanzania,Egypt,Algeria,Morocco,Tunisia,Cameroon,Zimbabwe,Zambia,Malawi,Philippines,Indonesia,Vietnam,Cambodia,Myanmar,Laos,Yemen,Sudan,Haiti}',
-  skip_blocked_on_import  boolean not null default false,
+  skip_blocked_on_import  boolean not null default true,  -- always on (Rules page)
   -- Jobs whose title or description contains any of these are never imported.
   exclude_keywords        text[] not null default '{}',
   updated_by              uuid references profiles (id),
   updated_at              timestamptz not null default now()
 );
 insert into scout_rules (id) values (1) on conflict (id) do nothing;
+alter table scout_rules alter column skip_blocked_on_import set default true;
+update scout_rules set skip_blocked_on_import = true where id = 1;
 alter table scout_rules enable row level security;
 drop policy if exists read_scout_rules on scout_rules;
 drop policy if exists write_scout_rules on scout_rules;

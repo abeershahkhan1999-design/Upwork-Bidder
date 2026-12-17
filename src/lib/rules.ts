@@ -11,7 +11,7 @@ export const DEFAULT_RULES: FeedRules = {
   high_pay_slabs: [4000, 10000, 25000],
   business_keywords: ["business"],
   blocked_countries: ["India"],
-  skip_blocked_on_import: false,
+  skip_blocked_on_import: true,
   exclude_keywords: [],
 };
 

@@ -44,7 +44,8 @@ export async function saveRules(input: RulesInput) {
       high_pay_slabs: slabs,
       business_keywords: business,
       blocked_countries: cleanList(input.blocked_countries, 80),
-      skip_blocked_on_import: Boolean(input.skip_blocked_on_import),
+      // Blocked countries are always filtered out at import (and hidden in the feed).
+      skip_blocked_on_import: true,
       exclude_keywords: cleanList(input.exclude_keywords, 40),
       updated_by: profile.id,
       updated_at: new Date().toISOString(),

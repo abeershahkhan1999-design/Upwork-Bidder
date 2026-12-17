@@ -72,7 +72,6 @@ export function RulesEditor({ rules, canEdit }: { rules: FeedRules; canEdit: boo
   const [slabs, setSlabs] = useState(rules.high_pay_slabs.map(String));
   const [business, setBusiness] = useState(rules.business_keywords);
   const [blocked, setBlocked] = useState(rules.blocked_countries);
-  const [skipBlocked, setSkipBlocked] = useState(rules.skip_blocked_on_import);
   const [exclude, setExclude] = useState(rules.exclude_keywords);
 
   const preview = slabBands({ ...rules, high_pay_slabs: slabs.map(Number).filter((n) => n > 0) });
@@ -85,7 +84,7 @@ export function RulesEditor({ rules, canEdit }: { rules: FeedRules; canEdit: boo
           high_pay_slabs: slabs.map(Number),
           business_keywords: business,
           blocked_countries: blocked,
-          skip_blocked_on_import: skipBlocked,
+          skip_blocked_on_import: true,
           exclude_keywords: exclude,
         });
         setStatus({ ok: true, text: "Rules saved. The Jobs page uses them right away." });
@@ -119,8 +118,7 @@ export function RulesEditor({ rules, canEdit }: { rules: FeedRules; canEdit: boo
       <div className="panel rise" style={{ animationDelay: "160ms" }}>
         <div className="panel-title">Business tab</div>
         <p className="panel-sub">
-          Jobs whose title or description mentions one of these words (plurals count too), from clients outside the
-          blocked countries below.
+          Jobs whose title or description mentions one of these words (plurals count too).
         </p>
         <PillInput values={business} onChange={setBusiness} placeholder="Add a word, e.g. startup" disabled={disabled} />
       </div>
@@ -128,13 +126,10 @@ export function RulesEditor({ rules, canEdit }: { rules: FeedRules; canEdit: boo
       <div className="panel rise" style={{ animationDelay: "200ms" }}>
         <div className="panel-title">Blocked client countries</div>
         <p className="panel-sub">
-          Jobs from clients in these countries never show in the Business tab. Use the country name as Upwork shows it.
+          Jobs from clients in these countries are never imported and never shown in any tab. Use the country name as
+          Upwork shows it.
         </p>
         <PillInput values={blocked} onChange={setBlocked} placeholder="Add a country, e.g. Bangladesh" disabled={disabled} />
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-          <input type="checkbox" checked={skipBlocked} disabled={disabled} onChange={(e) => setSkipBlocked(e.target.checked)} />
-          Also don’t import them at all (they won’t appear in any tab)
-        </label>
       </div>
 
       <div className="panel rise" style={{ animationDelay: "240ms" }}>

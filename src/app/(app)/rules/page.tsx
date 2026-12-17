@@ -21,7 +21,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "What is skipped",
-    body: "Jobs already in the portal, jobs containing a search’s “exclude” words, jobs containing a Never import word, and (if turned on below) jobs from blocked countries.",
+    body: "Jobs from clients in a blocked country (they never appear in any tab), jobs already in the portal, jobs containing a search’s “exclude” words, and jobs containing a Never import word.",
   },
   {
     title: "How long jobs stay",

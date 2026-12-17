@@ -109,7 +109,8 @@ on its own page.
   far back to read (to its last sync, up to 24 hours); the import tags every
   job with the searches that found it. Also adds `scout_rules` (left menu →
   **Rules**): the Highest paying slabs (fixed price $4,000+), Business tab
-  keywords, blocked client countries and never-import words. Run after
+  keywords, blocked client countries (never imported, hidden in every
+  tab) and never-import words. Run after
   `opened.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
