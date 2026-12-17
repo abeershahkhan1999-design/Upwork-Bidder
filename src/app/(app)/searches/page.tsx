@@ -16,7 +16,8 @@ export default async function SearchesPage() {
   const supabase = await createClient();
 
   const [searchesRes, tagsRes] = await Promise.all([
-    supabase.from("scout_searches").select("*").order("created_at"),
+    // The "Pasted links" tag is not a search you can edit or run.
+    supabase.from("scout_searches").select("*").eq("kind", "search").order("created_at"),
     // Which searches found each job this week, for the per-search counts.
     supabase.from("scout_jobs").select("search_ids").filter("search_ids", "neq", "{}").limit(3000),
   ]);

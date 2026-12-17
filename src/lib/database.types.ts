@@ -37,6 +37,8 @@ export type ScoutSearchRow = {
   verified_payment_only: boolean;
   /** Client location filter sent to Upwork, e.g. "United States". Null = anywhere. */
   client_location: string | null;
+  /** "search" is run by the sync; "pasted" is the tag on jobs pasted by link. */
+  kind: "search" | "pasted";
   active: boolean;
   synced_at: string | null;
   created_by: string | null;
@@ -314,8 +316,8 @@ export interface Database {
       };
       scout_searches: {
         Row: ScoutSearchRow;
-        Insert: Omit<ScoutSearchRow, "id" | "created_at" | "updated_at" | "synced_at"> &
-          Partial<Pick<ScoutSearchRow, "id" | "created_at" | "updated_at" | "synced_at">>;
+        Insert: Omit<ScoutSearchRow, "id" | "created_at" | "updated_at" | "synced_at" | "kind"> &
+          Partial<Pick<ScoutSearchRow, "id" | "created_at" | "updated_at" | "synced_at" | "kind">>;
         Update: Partial<ScoutSearchRow>;
         Relationships: [];
       };
@@ -364,6 +366,10 @@ export interface Database {
       scout_release_refresh: {
         Args: Record<string, never>;
         Returns: undefined;
+      };
+      scout_request_job: {
+        Args: { p_url: string };
+        Returns: { status: "queued" | "exists"; upwork_id: string | null };
       };
       apply_connects_refunds: {
         Args: {

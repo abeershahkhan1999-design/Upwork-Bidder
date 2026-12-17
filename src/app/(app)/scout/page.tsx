@@ -83,7 +83,7 @@ export default async function ScoutPage({
           initialRun={lastRun}
           initialOpened={opened}
           initialSeenBefore={seenBefore}
-          searches={searches.map((s) => ({ id: s.id, name: s.name, active: s.active }))}
+          searches={searches.map((s) => ({ id: s.id, name: s.name, active: s.active, kind: s.kind }))}
           initialSearch={search && searches.some((s) => s.id === search) ? search : "all"}
           rules={rules}
           serverNow={requestTime()}

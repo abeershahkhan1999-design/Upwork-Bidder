@@ -126,6 +126,12 @@ on its own page.
   label: **Must do** (70+), **Maybe** — check before doing (45–69), or
   **Not sure**; each has its own tab, best score first. Run after
   `searches.sql`.
+- `supabase/pasted.sql` — **Paste link** on the Jobs page, for jobs Upwork's
+  search never returns (such as "U.S. only" jobs). `scout_request_job()`
+  queues the link and the portal starts the Claude sync; the sync opens the
+  job with `find_jobs` "get" (read-only) and saves it with
+  `ingest_pasted_jobs()`, tagged **Pasted links** and scored like any other
+  job. Run after `scoring.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,

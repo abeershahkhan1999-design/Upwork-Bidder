@@ -84,7 +84,7 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
 
   const { error } = input.id
     ? // Changed criteria: read back the last 24 hours again on the next sync.
-      await supabase.from("scout_searches").update({ ...row, synced_at: null }).eq("id", input.id)
+      await supabase.from("scout_searches").update({ ...row, synced_at: null }).eq("id", input.id).eq("kind", "search")
     : await supabase.from("scout_searches").insert({ ...row, created_by: profile.id });
   if (error) throw new Error(error.message);
 
@@ -103,7 +103,7 @@ export async function setScoutSearchActive(id: string, active: boolean) {
       throw new Error(`At most ${MAX_ACTIVE_SEARCHES} searches can be active — pause one first.`);
     }
   }
-  const { error } = await supabase.from("scout_searches").update({ active }).eq("id", id);
+  const { error } = await supabase.from("scout_searches").update({ active }).eq("id", id).eq("kind", "search");
   if (error) throw new Error(error.message);
   revalidateScout();
 }
@@ -111,7 +111,7 @@ export async function setScoutSearchActive(id: string, active: boolean) {
 export async function deleteScoutSearch(id: string) {
   await requireAdminOrLead();
   const supabase = await createClient();
-  const { error } = await supabase.from("scout_searches").delete().eq("id", id);
+  const { error } = await supabase.from("scout_searches").delete().eq("id", id).eq("kind", "search");
   if (error) throw new Error(error.message);
   revalidateScout();
 }

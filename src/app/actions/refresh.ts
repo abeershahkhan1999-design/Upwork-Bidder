@@ -21,7 +21,36 @@ export type RefreshResult =
 
 export async function refreshJobs(): Promise<RefreshResult> {
   await requireProfile();
+  return startSync();
+}
 
+export type PasteResult =
+  | { ok: true; status: "exists" }
+  | { ok: true; status: "queued"; sync: RefreshResult }
+  | { ok: false; message: string };
+
+// "Paste a link": for jobs Upwork's search never returns (such as "U.S. only"
+// jobs). The link is queued, then the sync opens the job (read-only) and saves
+// it with the "Pasted links" tag, scored like any other job.
+export async function pasteJob(url: string): Promise<PasteResult> {
+  await requireProfile();
+  const text = String(url ?? "").trim();
+  if (!text) return { ok: false, message: "Paste a job link first." };
+  if (text.length > 1000) return { ok: false, message: "That link is too long." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("scout_request_job", { p_url: text });
+  if (error) {
+    const known = /doesn’t look like|already waiting|Sign in/.test(error.message);
+    if (!known) console.error("scout_request_job failed", error);
+    return { ok: false, message: known ? error.message : "Couldn’t add that job. Try again in a moment." };
+  }
+  if (data?.status === "exists") return { ok: true, status: "exists" };
+  return { ok: true, status: "queued", sync: await startSync() };
+}
+
+// Starts the Claude sync task through its API trigger, at most once per cooldown.
+async function startSync(): Promise<RefreshResult> {
   const token = process.env.CLAUDE_ROUTINE_TOKEN;
   const routineId = process.env.CLAUDE_ROUTINE_ID || DEFAULT_ROUTINE_ID;
   if (!token) {

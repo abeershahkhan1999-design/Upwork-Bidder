@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Flame,
   Inbox,
+  Link2,
   MapPin,
   RefreshCw,
   RotateCcw,
@@ -29,7 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { refreshJobs } from "@/app/actions/refresh";
+import { pasteJob, refreshJobs } from "@/app/actions/refresh";
 import type { ScoutJobRow, ScoutRunRow } from "@/lib/database.types";
 import {
   bandLabel,
@@ -61,6 +62,7 @@ export interface ScoutSearchChip {
   id: string;
   name: string;
   active: boolean;
+  kind: "search" | "pasted";
 }
 
 // ───────────────────────────── formatting helpers
@@ -259,6 +261,54 @@ export function ScoutFeed({
   function clearRefreshLater(ms: number) {
     if (refreshTimer.current) clearTimeout(refreshTimer.current);
     refreshTimer.current = setTimeout(() => setRefresh(null), ms);
+  }
+
+  // "Paste link": a job Upwork's search never returns (e.g. "U.S. only").
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteUrl, setPasteUrl] = useState("");
+  const [pasteMsg, setPasteMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pasting, startPaste] = useTransition();
+  const pastedSearch = searches.find((s) => s.kind === "pasted");
+
+  function showPasted() {
+    if (!pastedSearch) return;
+    setTab("all");
+    setBand(null);
+    setSearchFilter(pastedSearch.id);
+  }
+
+  function onPaste(e: React.FormEvent) {
+    e.preventDefault();
+    setPasteMsg(null);
+    const afterRunId = lastRun?.id ?? 0;
+    startPaste(async () => {
+      const res = await pasteJob(pasteUrl);
+      if (!res.ok) {
+        setPasteMsg({ ok: false, text: res.message });
+        return;
+      }
+      setPasteUrl("");
+      if (res.status === "exists") {
+        setPasteMsg({ ok: true, text: "That job is already here. It’s now under Pasted links too." });
+        router.refresh();
+        return;
+      }
+      if (res.sync.ok) {
+        startSound();
+        setElapsed(0);
+        setRefresh({ phase: "running", afterRunId, startedAt: Date.now() });
+        setPasteMsg({ ok: true, text: "Added. Claude is opening it on Upwork now; it appears under Pasted links in a minute or two." });
+      } else if (res.sync.reason === "cooldown") {
+        setPasteMsg({
+          ok: true,
+          text: `Added to the queue. A sync just ran, so press Refresh jobs in ${
+            (res.sync.waitSeconds ?? 0) < 60 ? `${res.sync.waitSeconds ?? 0}s` : `${Math.ceil((res.sync.waitSeconds ?? 0) / 60)} min`
+          }, or it comes in with the next hourly sync.`,
+        });
+      } else {
+        setPasteMsg({ ok: true, text: `Added to the queue; it comes in with the next hourly sync. (${res.sync.message})` });
+      }
+    });
   }
 
   function onRefresh() {
@@ -713,12 +763,62 @@ export function ScoutFeed({
             <RefreshCw size={16} className={starting || running ? "spinning" : undefined} />
             {starting ? "Starting…" : running ? `Fetching… ${clock(elapsed)}` : "Refresh jobs"}
           </button>
+          <button
+            type="button"
+            className={`btn ${pasteOpen ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => {
+              setPasteOpen((o) => !o);
+              setPasteMsg(null);
+            }}
+            aria-expanded={pasteOpen}
+          >
+            <Link2 size={16} /> Paste link
+          </button>
           <button type="button" className={`btn ${alerts ? "btn-primary" : "btn-secondary"}`} onClick={toggleAlerts}>
             {alerts ? <Bell size={16} /> : <BellOff size={16} />}
             {alerts ? "Alerts on" : "Turn on alerts"}
           </button>
         </div>
       </div>
+
+      {pasteOpen && (
+        <form className="paste-bar rise" onSubmit={onPaste}>
+          <div className="paste-bar-head">
+            <Link2 size={16} />
+            <div>
+              <strong>Add a job by link</strong>
+              <span>
+                For jobs your searches can’t find, like Upwork’s “U.S. only” jobs. Claude opens it (read-only), adds the
+                client details and scores it.
+              </span>
+            </div>
+          </div>
+          <div className="paste-bar-row">
+            <input
+              className="input"
+              value={pasteUrl}
+              onChange={(e) => setPasteUrl(e.target.value)}
+              placeholder="https://www.upwork.com/jobs/~02…"
+              maxLength={1000}
+              autoFocus
+              disabled={pasting}
+            />
+            <button type="submit" className="btn btn-primary" disabled={pasting || !pasteUrl.trim()}>
+              {pasting ? "Adding…" : "Add job"}
+            </button>
+          </div>
+          {pasteMsg && (
+            <div className={`paste-msg${pasteMsg.ok ? "" : " paste-msg--error"}`}>
+              {pasteMsg.ok && <Check size={14} />} {pasteMsg.text}
+              {pasteMsg.ok && pastedSearch && (
+                <button type="button" className="why-more" onClick={showPasted}>
+                  Show pasted jobs
+                </button>
+              )}
+            </div>
+          )}
+        </form>
+      )}
 
       {refresh && <RefreshPanel state={refresh} elapsed={elapsed} onClose={() => setRefresh(null)} />}
 
