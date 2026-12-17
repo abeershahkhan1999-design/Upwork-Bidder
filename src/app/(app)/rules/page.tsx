@@ -27,7 +27,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Client details",
-    body: "Right after each import, Claude opens the newest jobs (up to 20 per sync) to read what search results leave out: hire rate, invites, interviews, whether the client only wants independent freelancers, and preferred freelancer locations. The scoring engine below uses them.",
+    body: "Right after each import, Claude opens the newest jobs (up to 15 per sync) to read what search results leave out: hire rate, invites, interviews, whether the client only wants independent freelancers, and preferred freelancer locations. The scoring engine below uses them.",
   },
   {
     title: "How long jobs stay",

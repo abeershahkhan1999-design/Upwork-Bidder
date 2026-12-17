@@ -69,17 +69,15 @@ export async function saveRules(input: RulesInput) {
 const NUMBER_LIMITS: Record<ScoringNumberKey, [number, number]> = {
   min_hire_rate: [0, 100],
   kill_rating_below: [0, 5],
+  good_rating: [0, 5],
   small_fixed_below: [0, 100_000],
   max_invites: [0, 100],
   vendor_spend_per_hire: [0, 100_000],
   vendor_min_hires: [1, 10_000],
   other_region_min_rate: [0, 1_000],
   other_region_min_fixed: [0, 1_000_000],
-  good_rating: [0, 5],
-  watch_invites_from: [1, 100],
-  watch_hours: [1, 24 * 7],
-  strong_min: [0, 100],
-  post_min: [0, 100],
+  must_min: [1, 100],
+  maybe_min: [0, 100],
 };
 
 /** Saves only the values that differ from the doc defaults. */
@@ -95,8 +93,8 @@ export async function saveScoring(input: ScoringRules) {
     }
     if (v !== DEFAULT_SCORING[key]) changed[key] = v;
   }
-  if (Number(input.post_min) > Number(input.strong_min)) {
-    throw new Error("The POST score can’t be higher than the Must do score.");
+  if (Number(input.maybe_min) > Number(input.must_min)) {
+    throw new Error("The Maybe score can’t be higher than the Must do score.");
   }
   for (const key of SCORING_LIST_KEYS) {
     const list = cleanList(Array.isArray(input[key]) ? input[key] : [], 80);

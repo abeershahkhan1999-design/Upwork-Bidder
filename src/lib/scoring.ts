@@ -1,26 +1,36 @@
-// Scoring engine: puts every job in one of four lists, from the team's
-// "Upwork Pattern and Set Of Rules" doc (Kill / Watch / Post / Strong post).
+// Scoring engine: one score from 0 to 100 for every job, built from the
+// team's "Upwork Pattern and Set Of Rules" doc, and three labels from it:
 //
-//   1. Hard kills: any one = KILL (closed, unverified payment, hire rate
-//      under 50%, rating under 3.0, vendor profile, small scope,
-//      independent-only, more than 10 invites, outside the preferred
-//      regions without a clear high budget).
-//   2. Watch checks: an unresolved concern = WATCH (missing hire rate,
-//      missing or weak reviews, early invites, an offer already made).
-//   3. Positive signals add points (Tier 1 strongest, Tier 3 lightest).
-//      Enough points + proof (work we have done, or a US-only client) = STRONG
-//      POST ("Must do");
-//      enough points = POST; too few = WATCH.
+//   Must do          score >= must_min (70)   bid on these first
+//   Maybe            score >= maybe_min (45)  check the job before bidding
+//   Not sure         below that
 //
-// The profile bidding is US-based, so a client asking for US-based
-// freelancers is a plus, and no location requirement ever kills a job.
+// The score adds four parts, each with a ceiling, so no single signal can
+// carry a job on its own:
+//
+//   Fit      35  healthcare / automation / voice work, a project we have
+//                built before, our stack, a client who wants US-based talent
+//   Budget   20  how big the fixed price or hourly rate is, long-term work
+//   Client   25  payment verified, hire rate, rating, spend, hiring history
+//   Timing   20  how fresh the post is, how many proposals and invites
+//
+// then subtracts penalties (low hire rate, weak rating, small scope, budget
+// too low for a client outside the preferred regions, early invites). A
+// deal-breaker (job closed or filled, payment not verified, individuals
+// only, more than 10 invites, vendor profile, rating under 3) caps the
+// score at 15, so the job always shows as Not sure with the reason in red.
+//
+// The bidding profile is US-based: a client asking for US-based talent adds
+// to Fit, and no location requirement ever counts against a job.
 //
 // Plain functions shared by the feed (browser) and the Rules page (server).
 import type { ScoutJobRow } from "@/lib/database.types";
 
-export type Verdict = "strong" | "post" | "watch" | "kill";
+export type Tier = "must" | "maybe" | "unsure";
 
-export type ReasonKind = "kill" | "watch" | "plus" | "minus" | "info";
+export type ReasonKind = "plus" | "minus" | "block" | "info";
+
+export type Part = "fit" | "budget" | "client" | "timing";
 
 export interface Reason {
   kind: ReasonKind;
@@ -29,17 +39,36 @@ export interface Reason {
 }
 
 export interface JobScore {
-  verdict: Verdict;
+  tier: Tier;
   score: number; // 0–100
+  parts: Record<Part, number>;
+  penalty: number;
+  blocked: boolean;
   reasons: Reason[];
   /** Client details (hire rate, invites, preferred locations) have arrived. */
   checked: boolean;
 }
 
+export const PART_MAX: Record<Part, number> = { fit: 35, budget: 20, client: 25, timing: 20 };
+export const PART_LABEL: Record<Part, string> = { fit: "Fit", budget: "Budget", client: "Client", timing: "Timing" };
+export const BLOCKED_CAP = 15;
+
+export const TIER_LABEL: Record<Tier, string> = {
+  must: "Must do",
+  maybe: "Maybe",
+  unsure: "Not sure",
+};
+export const TIER_HINT: Record<Tier, string> = {
+  must: "Bid first",
+  maybe: "Check before doing",
+  unsure: "Low score",
+};
+
 export interface ScoringRules {
-  // Hard kills
+  // Deal-breakers and penalties
   min_hire_rate: number;
   kill_rating_below: number;
+  good_rating: number;
   small_fixed_below: number;
   max_invites: number;
   vendor_spend_per_hire: number;
@@ -48,13 +77,10 @@ export interface ScoringRules {
   other_region_min_fixed: number;
   small_scope_phrases: string[];
   no_agency_phrases: string[];
-  // Client checks
-  good_rating: number;
-  watch_invites_from: number;
-  watch_hours: number;
   // Regions
   preferred_countries: string[];
-  // Positive signals
+  us_based_phrases: string[];
+  // Fit
   healthcare_keywords: string[];
   automation_keywords: string[];
   voice_keywords: string[];
@@ -62,10 +88,9 @@ export interface ScoringRules {
   proven_keywords: string[];
   business_impact_keywords: string[];
   long_term_keywords: string[];
-  us_based_phrases: string[];
-  // Lists
-  strong_min: number;
-  post_min: number;
+  // Labels
+  must_min: number;
+  maybe_min: number;
 }
 
 export const EUROPE = [
@@ -93,8 +118,6 @@ export const DEFAULT_SCORING: ScoringRules = {
     "do not apply if you are an agency",
   ],
   good_rating: 4.3,
-  watch_invites_from: 1,
-  watch_hours: 72,
   preferred_countries: ["United States", "Puerto Rico", "Canada", ...EUROPE, "Australia", "New Zealand"],
   healthcare_keywords: [
     "healthcare", "health care", "medical", "patient", "clinic", "hipaa", "ehr", "emr", "telehealth",
@@ -121,20 +144,19 @@ export const DEFAULT_SCORING: ScoringRules = {
     "us-based", "us based", "based in the us", "based in the usa", "located in the us",
     "usa only", "us citizen", "us resident", "us timezone", "us time zone", "est hours", "pst hours",
   ],
-  strong_min: 60,
-  post_min: 35,
+  must_min: 70,
+  maybe_min: 45,
 };
-
 const NUMBER_KEYS = [
-  "min_hire_rate", "kill_rating_below", "small_fixed_below", "max_invites", "vendor_spend_per_hire",
-  "vendor_min_hires", "other_region_min_rate", "other_region_min_fixed", "good_rating", "watch_invites_from",
-  "watch_hours", "strong_min", "post_min",
+  "min_hire_rate", "kill_rating_below", "good_rating", "small_fixed_below", "max_invites",
+  "vendor_spend_per_hire", "vendor_min_hires", "other_region_min_rate", "other_region_min_fixed",
+  "must_min", "maybe_min",
 ] as const satisfies readonly (keyof ScoringRules)[];
 
 const LIST_KEYS = [
-  "small_scope_phrases", "no_agency_phrases", "preferred_countries", "healthcare_keywords",
+  "small_scope_phrases", "no_agency_phrases", "preferred_countries", "us_based_phrases", "healthcare_keywords",
   "automation_keywords", "voice_keywords", "stack_keywords", "proven_keywords", "business_impact_keywords",
-  "long_term_keywords", "us_based_phrases",
+  "long_term_keywords",
 ] as const satisfies readonly (keyof ScoringRules)[];
 
 export type ScoringNumberKey = (typeof NUMBER_KEYS)[number];
@@ -204,175 +226,153 @@ export function makeScorer(rules: ScoringRules) {
 
   return function scoreJob(job: ScoutJobRow, now: number): JobScore {
     const reasons: Reason[] = [];
-    const kill = (text: string) => reasons.push({ kind: "kill", text });
-    const watch = (text: string) => reasons.push({ kind: "watch", text });
-    const plus = (text: string, points: number) => reasons.push({ kind: "plus", text, points });
-    const minus = (text: string, points: number) => reasons.push({ kind: "minus", text, points: -points });
+    const raw: Record<Part, number> = { fit: 0, budget: 0, client: 0, timing: 0 };
+    let penalty = 0;
+    let blocked = false;
+    const plus = (part: Part, points: number, text: string) => {
+      raw[part] += points;
+      reasons.push({ kind: "plus", text, points });
+    };
+    const minus = (points: number, text: string) => {
+      penalty += points;
+      reasons.push({ kind: "minus", text, points: -points });
+    };
+    const block = (text: string) => {
+      blocked = true;
+      reasons.push({ kind: "block", text });
+    };
     const info = (text: string) => reasons.push({ kind: "info", text });
 
-    const text = `${job.title}\n${job.description}\n${job.skills.join("\n")}`;
+    const body = `${job.title}\n${job.description}`;
+    const text = `${body}\n${job.skills.join("\n")}`;
     const head = `${job.title}\n${job.description.slice(0, 400)}`;
     const checked = job.details_at != null;
-    const fixed = job.job_type !== "hourly" ? Number(job.fixed_budget ?? 0) : 0;
-    const rateTop = Number(job.hourly_max ?? job.hourly_min ?? 0);
+    const hourly = job.job_type === "hourly";
+    const fixed = !hourly ? Number(job.fixed_budget ?? 0) : 0;
+    const rate = Number(job.hourly_max ?? job.hourly_min ?? 0);
     const spent = Number(job.client_total_spent ?? 0);
     const hires = job.client_total_hires;
-    const rating = job.client_feedback != null ? Number(job.client_feedback) : null;
+    const rating = job.client_feedback != null && (job.client_reviews ?? 0) > 0 ? Number(job.client_feedback) : null;
     const reviews = job.client_reviews ?? 0;
     const hireRate = job.client_hire_rate != null ? Number(job.client_hire_rate) : null;
+    const posted = job.client_jobs_posted;
     const invites = job.invites_sent;
     const ageH = (now - Date.parse(job.published_at)) / 3_600_000;
     const country = job.client_country?.trim() || null;
     const inPreferred = country != null && preferred.has(country.toLowerCase());
     const locations = job.preferred_locations?.trim() || "";
-    const wantsUS = /\b(united states|usa|us|americas?|north(ern)? america)\b/i.test(locations) || find.usBased(text).length > 0;
 
-    // ── 1. Hard kills
-    if (job.job_status && job.job_status !== "ACTIVE") kill("Job is no longer open");
-    if (Number(job.hired_on_job ?? 0) > 0) kill("Client already hired for this job");
-    if (job.client_verified === false) kill("Payment method not verified");
-    if (hireRate != null && hireRate < rules.min_hire_rate)
-      kill(`Hire rate ${Math.round(hireRate)}% (needs ${rules.min_hire_rate}%+)`);
-    if (rating != null && reviews > 0 && rating < rules.kill_rating_below)
-      kill(`Client rating ${rating.toFixed(1)} (under ${rules.kill_rating_below})`);
-    if (hires != null && hires >= rules.vendor_min_hires && spent / hires < rules.vendor_spend_per_hire)
-      kill(`Vendor profile: ${money(spent / hires)} spent per hire`);
-    if (fixed > 0 && fixed < rules.small_fixed_below) kill(`Small scope: fixed price under ${money(rules.small_fixed_below)}`);
-    const small = find.small(head);
-    if (small.length) kill(`Small scope: ${quote(small)}`);
+    // ── Deal-breakers (score capped at 15)
+    if (job.job_status && job.job_status !== "ACTIVE") block("Job is no longer open");
+    if (Number(job.hired_on_job ?? 0) > 0) block("Client already hired for this job");
+    if (job.client_verified === false) block("Payment method not verified");
     if (job.contractor_type && /independent|individual/i.test(job.contractor_type))
-      kill(`${job.contractor_type}: no agencies`);
+      block(`${job.contractor_type}: no agencies`);
     const noAgency = find.noAgency(text);
-    if (noAgency.length) kill(`No agencies: ${quote(noAgency)}`);
-    if (invites != null && invites > rules.max_invites) kill(`${invites} invites already sent (more than ${rules.max_invites})`);
-    if (country && !inPreferred) {
-      const clearBudget =
-        (job.job_type === "hourly" && rateTop >= rules.other_region_min_rate) ||
-        (job.job_type !== "hourly" && fixed >= rules.other_region_min_fixed);
-      if (!clearBudget)
-        kill(
-          `${country} is outside the preferred regions and the budget is under ${
-            job.job_type === "hourly" ? `$${rules.other_region_min_rate}/hr` : money(rules.other_region_min_fixed)
-          }`
-        );
-      else plus(`${country}: clear, high budget`, 3);
-    }
+    if (noAgency.length) block(`No agencies: ${quote(noAgency)}`);
+    if (invites != null && invites > rules.max_invites) block(`${invites} invites already sent`);
+    if (hires != null && hires >= rules.vendor_min_hires && spent / hires < rules.vendor_spend_per_hire)
+      block(`Vendor profile: ${money(spent / hires)} spent per hire`);
+    if (rating != null && rating < rules.kill_rating_below) block(`Client rating ${rating.toFixed(1)}`);
 
-    // ── 2. Watch checks
-    if (job.client_verified == null) watch("Payment status not shown");
-    if (hireRate == null) {
-      if (!checked)
-        watch(
-          job.details_tries >= 3 || ageH > 48
-            ? "Hire rate not checked: look on Upwork before posting"
-            : "Checking client hire rate…"
-        );
-      else watch("Hire rate not shown (new client?): review before posting");
+    // ── Fit (35)
+    const industries: [string, string[]][] = [
+      ["Healthcare", find.healthcare(text)],
+      ["Automation", find.automation(text)],
+      ["Voice", find.voice(text)],
+    ];
+    let firstIndustry = true;
+    for (const [name, hits] of industries) {
+      if (!hits.length) continue;
+      plus("fit", firstIndustry ? 20 : 5, `${name}: ${quote(hits, 2)}`);
+      firstIndustry = false;
     }
-    if (rating == null || reviews === 0) watch("No client reviews yet");
-    else if (rating < rules.good_rating) watch(`Client rating ${rating.toFixed(1)} (under ${rules.good_rating})`);
-    if (invites != null && invites >= rules.watch_invites_from && invites <= rules.max_invites)
-      watch(`Client is already inviting freelancers (${invites})`);
-    if (Number(job.offers_on_job ?? 0) > 0) watch("Client has already made an offer");
-    if (!country) watch("Client location not shown");
-
-    // ── 3. Positive signals
-    let proof = false;
-    const health = find.healthcare(text);
-    const auto = find.automation(text);
-    const voice = find.voice(text);
-    if (health.length) {
-      plus(`Healthcare: ${quote(health, 2)}`, 20);
-      proof = true;
-    }
-    if (auto.length) {
-      plus(`Automation: ${quote(auto, 2)}`, 20);
-      proof = true;
-    }
-    if (voice.length) {
-      plus(`Voice: ${quote(voice, 2)}`, 20);
-      proof = true;
-    }
-    // Title and description only: Upwork's generic skill tags ("API Integration")
-    // are on too many jobs to count as proof.
-    const proven = find.proven(`${job.title}\n${job.description}`);
-    if (proven.length) {
-      plus(`Built this before: ${quote(proven, 2)}`, 20);
-      proof = true;
-    }
+    const proven = find.proven(body);
+    if (proven.length) plus("fit", 15, `Built this before: ${quote(proven, 2)}`);
     const stack = find.stack(text);
-    if (stack.length >= 2) {
-      plus(`Our stack: ${quote(stack)}`, 15);
-      proof = true;
-    } else if (stack.length === 1) plus(`Our stack: ${quote(stack)}`, 8);
-
-    const budgetValue = fixed || rateTop * 160;
-    if (fixed >= 3000 || rateTop >= 40) plus(`High-value budget (${fixed ? money(fixed) : `$${rateTop}/hr`})`, 15);
-    else if (fixed >= 1000 || rateTop >= 25) plus(`Realistic budget (${fixed ? money(fixed) : `$${rateTop}/hr`})`, 8);
-    else if (!budgetValue) watch("No budget stated");
-
-    const longTerm = find.longTerm(text);
-    if (longTerm.length || /more than 6 months|3 to 6 months/i.test(job.duration_label ?? ""))
-      plus(longTerm.length ? `Long-term: ${quote(longTerm, 2)}` : `Long-term: ${job.duration_label}`, 10);
-
-    if ((hires ?? 0) >= 5 || spent >= 10_000)
-      plus(`Strong hiring history (${hires != null ? `${hires} hires, ` : ""}${money(spent)} spent)`, 10);
-
-    const lowTier = /fewer than 5|5 to 10/i.test(job.proposals_tier ?? "");
-    const proposals = job.total_applicants;
-    const lowCompetition = proposals != null ? proposals < 10 : lowTier;
-    if (ageH < 2 && lowCompetition) plus("Fresh post with low competition", 10);
-    else if (ageH < 6) plus("Posted in the last 6 hours", 4);
-    if (/50\+/.test(job.proposals_tier ?? "") || (proposals ?? 0) >= 50) minus("50+ proposals already", 10);
-    else if (/20 to 50/.test(job.proposals_tier ?? "")) minus("20–50 proposals already", 5);
-
-    if (rating != null && rating >= 4.5 && reviews >= 3) plus(`Client rated ${rating.toFixed(1)} (${reviews} reviews)`, 6);
-    if (job.client_verified) plus("Payment verified", 6);
-    if (hires && spent / hires >= 500) plus(`Healthy spend (${money(spent / hires)} per hire)`, 6);
-    if (hireRate != null && hireRate >= 70) plus(`Hire rate ${Math.round(hireRate)}%`, 6);
-    if (Number(job.interviewing ?? 0) > 0) plus(`Client is interviewing (${job.interviewing})`, 6);
-    const business = find.business(text);
-    if (business.length) plus(`Business impact: ${quote(business, 2)}`, 6);
-
-    if (wantsUS) {
-      // Our profile is US-based, so a US-only job is one we can win: it counts as proof.
-      plus("Client wants US-based talent (our profile is US)", 10);
-      proof = true;
-    }
+    if (stack.length >= 2) plus("fit", 12, `Our stack: ${quote(stack)}`);
+    else if (stack.length === 1) plus("fit", 6, `Our stack: ${quote(stack)}`);
+    const wantsUS =
+      /\b(united states|usa|us|americas?|north(ern)? america)\b/i.test(locations) || find.usBased(text).length > 0;
+    if (wantsUS) plus("fit", 10, "Client wants US-based talent (our profile is US)");
     else if (locations) info(`Client prefers freelancers in ${locations}`);
-    if (inPreferred) plus(`Preferred region (${country})`, 3);
-    if (invites === 0) plus("No invites sent yet", 3);
-    if (checked && Number(job.hired_on_job ?? 0) === 0 && ageH < 24) plus("No hire yet", 3);
+    const business = find.business(text);
+    if (business.length) plus("fit", 4, `Business impact: ${quote(business, 2)}`);
 
-    const points = reasons.reduce((sum, r) => sum + (r.points ?? 0), 0);
-    const score = Math.max(0, Math.min(100, Math.round(points)));
+    // ── Budget (20)
+    if (fixed > 0) {
+      const pts = fixed >= 10_000 ? 20 : fixed >= 5_000 ? 17 : fixed >= 3_000 ? 14 : fixed >= 1_000 ? 9 : fixed >= 500 ? 4 : 0;
+      if (pts) plus("budget", pts, `${money(fixed)} fixed price`);
+    } else if (rate > 0) {
+      const pts = rate >= 60 ? 20 : rate >= 40 ? 15 : rate >= 25 ? 9 : rate >= 15 ? 4 : 0;
+      if (pts) plus("budget", pts, `Up to $${rate}/hr`);
+    } else info("No budget stated");
+    const longTerm = find.longTerm(body);
+    if (longTerm.length) plus("budget", 4, `Long-term: ${quote(longTerm, 2)}`);
+    else if (/more than 6 months|3 to 6 months/i.test(job.duration_label ?? ""))
+      plus("budget", 4, `Long-term: ${job.duration_label}`);
 
-    // ── Verdict
-    let verdict: Verdict;
-    if (reasons.some((r) => r.kind === "kill")) verdict = "kill";
-    else if (reasons.some((r) => r.kind === "watch")) verdict = "watch";
-    else if (score >= rules.strong_min && proof) verdict = "strong";
-    else if (score >= rules.post_min) verdict = "post";
-    else {
-      verdict = "watch";
-      watch(`Weak or incomplete signals (score ${score}, POST needs ${rules.post_min})`);
+    // ── Client (25)
+    if (job.client_verified) plus("client", 5, "Payment verified");
+    const newClient = (hires ?? 0) === 0 && (job.client_jobs_hired ?? 0) === 0 && (posted == null || posted <= 2);
+    if (hireRate != null) {
+      if (hireRate >= 70) plus("client", 6, `Hire rate ${Math.round(hireRate)}%`);
+      else if (hireRate >= rules.min_hire_rate) plus("client", 3, `Hire rate ${Math.round(hireRate)}%`);
+      else if (newClient) minus(3, "New client, no hires yet");
+      else minus(15, `Hire rate ${Math.round(hireRate)}% (under ${rules.min_hire_rate}%)`);
+    } else if (!checked) info("Client hire rate still loading");
+    if (rating != null && rating >= 4.5 && reviews >= 3) plus("client", 6, `Rated ${rating.toFixed(1)} (${reviews} reviews)`);
+    else if (rating != null && rating >= rules.good_rating) plus("client", 3, `Rated ${rating.toFixed(1)}`);
+    else if (rating != null) minus(6, `Client rating ${rating.toFixed(1)} (under ${rules.good_rating})`);
+    else info("No client reviews yet");
+    if (spent >= 10_000) plus("client", 5, `${money(spent)} spent on Upwork`);
+    else if (spent >= 1_000) plus("client", 3, `${money(spent)} spent on Upwork`);
+    if (hires && spent / hires >= 500) plus("client", 3, `${money(spent / hires)} per hire`);
+    if ((hires ?? 0) >= 5) plus("client", 2, `${hires} hires`);
+
+    // ── Timing and competition (20)
+    if (ageH < 1) plus("timing", 8, "Posted under an hour ago");
+    else if (ageH < 3) plus("timing", 6, "Posted in the last 3 hours");
+    else if (ageH < 6) plus("timing", 4, "Posted in the last 6 hours");
+    else if (ageH < 24) plus("timing", 2, "Posted today");
+    const tier = job.proposals_tier ?? "";
+    const proposals = job.total_applicants;
+    if (proposals != null ? proposals < 5 : /fewer than 5/i.test(tier)) plus("timing", 8, "Fewer than 5 proposals");
+    else if (proposals != null ? proposals < 10 : /^5 to 10/i.test(tier)) plus("timing", 6, "5–10 proposals");
+    else if (proposals != null ? proposals < 15 : /^10 to 15/i.test(tier)) plus("timing", 4, "10–15 proposals");
+    else if (proposals != null ? proposals < 20 : /^15 to 20/i.test(tier)) plus("timing", 2, "15–20 proposals");
+    else if (proposals != null ? proposals >= 50 : /50\+/.test(tier)) minus(5, "50+ proposals already");
+    if (invites === 0) plus("timing", 2, "No invites sent yet");
+    if (Number(job.interviewing ?? 0) > 0) plus("timing", 2, `Client is interviewing (${job.interviewing})`);
+
+    // ── Penalties
+    if (fixed > 0 && fixed < rules.small_fixed_below) minus(25, `Small scope: under ${money(rules.small_fixed_below)}`);
+    const small = find.small(head);
+    if (small.length) minus(20, `Small scope: ${quote(small)}`);
+    if (invites != null && invites > 0 && invites <= rules.max_invites)
+      minus(3, `Client already sent ${invites} invite${invites === 1 ? "" : "s"}`);
+    if (Number(job.offers_on_job ?? 0) > 0) minus(8, "Client has already made an offer");
+    if (country && !inPreferred) {
+      const clearBudget = hourly ? rate >= rules.other_region_min_rate : fixed >= rules.other_region_min_fixed;
+      if (!clearBudget)
+        minus(
+          20,
+          `${country}: budget under ${hourly ? `$${rules.other_region_min_rate}/hr` : money(rules.other_region_min_fixed)}`
+        );
     }
-    // Nothing stays in Watch forever.
-    if (verdict === "watch" && ageH > rules.watch_hours) {
-      verdict = "kill";
-      kill(`Watch window ended (${rules.watch_hours}h)`);
-    }
 
-    // Kills first, then concerns, then the strongest positives.
-    const order: Record<ReasonKind, number> = { kill: 0, watch: 1, plus: 2, minus: 3, info: 4 };
-    reasons.sort((a, b) => order[a.kind] - order[b.kind] || Math.abs(b.points ?? 0) - Math.abs(a.points ?? 0));
-    return { verdict, score, reasons, checked };
+    const parts = {} as Record<Part, number>;
+    for (const p of Object.keys(raw) as Part[]) parts[p] = Math.min(PART_MAX[p], raw[p]);
+    let score = Math.max(0, Math.min(100, parts.fit + parts.budget + parts.client + parts.timing - penalty));
+    if (blocked) score = Math.min(score, BLOCKED_CAP);
+
+    const tierOf: Tier = blocked ? "unsure" : score >= rules.must_min ? "must" : score >= rules.maybe_min ? "maybe" : "unsure";
+
+    // Deal-breakers first, then penalties, then the biggest positives.
+    const order: Record<ReasonKind, number> = { block: 0, minus: 1, plus: 2, info: 3 };
+    reasons.sort(
+      (a, b) => order[a.kind] - order[b.kind] || Math.abs(b.points ?? 0) - Math.abs(a.points ?? 0)
+    );
+    return { tier: tierOf, score: Math.round(score), parts, penalty, blocked, reasons, checked };
   };
 }
-
-export const VERDICT_LABEL: Record<Verdict, string> = {
-  strong: "Must do",
-  post: "Post",
-  watch: "Watch",
-  kill: "Killed",
-};

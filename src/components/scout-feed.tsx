@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
-  Ban,
   Bell,
   BellOff,
   Briefcase,
@@ -15,15 +14,14 @@ import {
   Copy,
   DollarSign,
   CheckCheck,
+  CircleHelp,
   ExternalLink,
-  Eye,
   Flame,
   Inbox,
   MapPin,
   RefreshCw,
   RotateCcw,
   Search,
-  Send,
   ShieldCheck,
   Sparkles,
   Star,
@@ -45,9 +43,19 @@ import {
   slabBands,
   type FeedRules,
 } from "@/lib/rules";
-import { makeScorer, resolveScoring, VERDICT_LABEL, type JobScore, type Verdict } from "@/lib/scoring";
+import {
+  makeScorer,
+  resolveScoring,
+  PART_LABEL,
+  PART_MAX,
+  TIER_HINT,
+  TIER_LABEL,
+  type JobScore,
+  type Part,
+  type Tier,
+} from "@/lib/scoring";
 
-type FeedTab = Verdict | "all" | "high" | "business";
+type FeedTab = Tier | "all" | "high" | "business";
 
 export interface ScoutSearchChip {
   id: string;
@@ -229,9 +237,9 @@ export function ScoutFeed({
   const [arrival, setArrival] = useState<{ count: number; title: string; key: number } | null>(null);
 
   const [searchFilter, setSearchFilter] = useState<string>(initialSearch);
-  // Tabs above the list: the scoring engine's lists (Must do, Post, Watch,
-  // Killed), every job worth a look, the big fixed-price ones, or business posts.
-  const [tab, setTab] = useState<FeedTab>("strong");
+  // Tabs above the list: the three score labels (Must do, Maybe, Not sure),
+  // every job, the big fixed-price ones, or business posts.
+  const [tab, setTab] = useState<FeedTab>("must");
   const [band, setBand] = useState<number | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | "hourly" | "fixed">("all");
   const [text, setText] = useState("");
@@ -566,40 +574,36 @@ export function ScoutFeed({
   const bands = useMemo(() => slabBands(rules), [rules]);
   const mentionsBusiness = useMemo(() => keywordMatcher(rules.business_keywords), [rules]);
 
-  // Scoring engine (Rules page → Scoring): verdict, score and reasons per job.
-  // Re-scored as time passes, since freshness and the watch window count.
+  // Scoring engine (Rules page → Scoring): label, score and reasons per job.
+  // Re-scored as time passes, since freshness counts.
   const scoreJob = useMemo(() => makeScorer(resolveScoring(rules.scoring)), [rules]);
   const scores = useMemo(() => {
     const m = new Map<string, JobScore>();
     for (const j of jobs) m.set(j.upwork_id, scoreJob(j, now));
     return m;
   }, [jobs, scoreJob, now]);
-  const verdictOf = useMemo(() => (j: ScoutJobRow) => scores.get(j.upwork_id)?.verdict ?? "watch", [scores]);
+  const tierOf = useMemo(() => (j: ScoutJobRow) => scores.get(j.upwork_id)?.tier ?? "unsure", [scores]);
 
   const inTab = useMemo(() => {
     return (j: ScoutJobRow) => {
-      const v = verdictOf(j);
-      if (tab === "strong" || tab === "post" || tab === "watch" || tab === "kill") return v === tab;
-      if (v === "kill") return false;
+      if (tab === "must" || tab === "maybe" || tab === "unsure") return tierOf(j) === tab;
       return (
         tab === "all" ||
         (tab === "high" && isHighPaying(j, rules) && (band == null || inBand(j, bands[band] ?? [0, null]))) ||
         (tab === "business" && mentionsBusiness(j))
       );
     };
-  }, [tab, band, bands, rules, mentionsBusiness, verdictOf]);
+  }, [tab, band, bands, rules, mentionsBusiness, tierOf]);
   const tabCounts = useMemo(() => {
-    const c: Record<FeedTab, number> = { strong: 0, post: 0, watch: 0, kill: 0, all: 0, high: 0, business: 0 };
+    const c: Record<FeedTab, number> = { must: 0, maybe: 0, unsure: 0, all: 0, high: 0, business: 0 };
     for (const j of jobs) {
-      const v = verdictOf(j);
-      c[v] += 1;
-      if (v === "kill") continue;
+      c[tierOf(j)] += 1;
       c.all += 1;
       if (isHighPaying(j, rules)) c.high += 1;
       if (mentionsBusiness(j)) c.business += 1;
     }
     return c;
-  }, [jobs, rules, mentionsBusiness, verdictOf]);
+  }, [jobs, rules, mentionsBusiness, tierOf]);
   const searchCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const j of jobs) for (const id of j.search_ids) m.set(id, (m.get(id) ?? 0) + 1);
@@ -744,8 +748,8 @@ export function ScoutFeed({
           tint="#f4ebff"
           color="#7f56d9"
           label="Must do"
-          value={<CountUp value={tabCounts.strong} />}
-          sub={`${tabCounts.post} to post · ${tabCounts.watch} watching`}
+          value={<CountUp value={tabCounts.must} />}
+          sub={`${tabCounts.maybe} maybe · ${tabCounts.unsure} not sure`}
         />
         <Stat
           delay={240}
@@ -834,13 +838,12 @@ export function ScoutFeed({
           <div className="feed-tabs rise" role="tablist" aria-label="Job lists" style={{ animationDelay: "160ms" }}>
             {(
               [
-                ["strong", VERDICT_LABEL.strong, <Flame key="i" size={15} />],
-                ["post", VERDICT_LABEL.post, <Send key="i" size={15} />],
-                ["watch", VERDICT_LABEL.watch, <Eye key="i" size={15} />],
+                ["must", TIER_LABEL.must, <Flame key="i" size={15} />],
+                ["maybe", `${TIER_LABEL.maybe} · check first`, <ShieldCheck key="i" size={15} />],
+                ["unsure", TIER_LABEL.unsure, <CircleHelp key="i" size={15} />],
                 ["all", "All jobs", <Briefcase key="i" size={15} />],
                 ["high", "Highest paying", <DollarSign key="i" size={15} />],
                 ["business", "Business", <Building2 key="i" size={15} />],
-                ["kill", VERDICT_LABEL.kill, <Ban key="i" size={15} />],
               ] as const
             ).map(([key, label, icon]) => (
               <button
@@ -876,7 +879,7 @@ export function ScoutFeed({
               </Link>
             </div>
           )}
-          {(tab === "strong" || tab === "post" || tab === "watch" || tab === "kill" || tab === "all") && (
+          {(tab === "must" || tab === "maybe" || tab === "unsure" || tab === "all") && (
             <div className="tab-note">
               {TAB_NOTE[tab]}
               <Link href="/rules#scoring" style={{ marginLeft: "auto", color: "var(--color-accent)", fontWeight: 600 }}>
@@ -994,35 +997,71 @@ export function ScoutFeed({
   );
 }
 
-const TAB_NOTE: Record<"strong" | "post" | "watch" | "kill" | "all", string> = {
-  strong:
-    "Bid on these first: every required check passed, the score is high, and it matches work we have done (healthcare, automation, voice, our stack, a past project) or the client wants US-based talent.",
-  post: "Good fit and every required check passed. Post to Slack for a proposal.",
-  watch:
-    "One concern is still open (missing hire rate or reviews, early invites, weak signals). Re-check before spending Connects; after the watch window they move to Killed.",
-  kill: "Failed a hard rule. Hidden from every other tab, and listed here so you can check the reasons.",
-  all: "Every job that is not killed, from all your saved searches.",
+const TAB_NOTE: Record<Tier | "all", string> = {
+  must: "Score 70 or more: strong fit, healthy client, fair budget, still early. Bid on these first.",
+  maybe: "Score 45 to 69: worth a bid, but read the reasons and check the job before spending Connects.",
+  unsure: "Score under 45, or a deal-breaker (hired already, unverified client, agencies not allowed…). Listed so you can check the reasons.",
+  all: "Every job from your saved searches, highest score first.",
 };
 
 const EMPTY_TAB: Record<FeedTab, string> = {
-  strong: "No must-do jobs right now",
-  post: "Nothing to post right now",
-  watch: "Nothing on watch",
-  kill: "No killed jobs",
+  must: "No must-do jobs right now",
+  maybe: "No maybe jobs right now",
+  unsure: "Nothing scored low",
   all: "No jobs here",
   high: "No high-paying jobs right now",
   business: "No business jobs right now",
 };
 
-const VERDICT_ICON: Record<Verdict, React.ReactNode> = {
-  strong: <Flame size={13} />,
-  post: <Send size={13} />,
-  watch: <Eye size={13} />,
-  kill: <Ban size={13} />,
-};
+const PARTS: Part[] = ["fit", "budget", "client", "timing"];
 
-// The reasons behind a job's list: kills and concerns first, then the
-// strongest positives. A few chips until clicked.
+// Score ring + label: the first thing to read on a card.
+function ScoreBadge({ score, onClick }: { score: JobScore; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`tier tier--${score.tier}`}
+      onClick={onClick}
+      title="How was this scored? Click to see every reason"
+    >
+      <span className="score-ring" style={{ ["--p" as string]: `${score.score}` }}>
+        <span>{score.score}</span>
+      </span>
+      <span className="tier-text">
+        <strong>{TIER_LABEL[score.tier]}</strong>
+        <small>{score.blocked ? "Deal-breaker" : TIER_HINT[score.tier]}</small>
+      </span>
+    </button>
+  );
+}
+
+// Where the points came from: four small meters and any penalty.
+function ScoreParts({ score }: { score: JobScore }) {
+  return (
+    <div className="score-parts" aria-label="Score breakdown">
+      {PARTS.map((p) => {
+        const v = Math.max(0, score.parts[p]);
+        return (
+          <div key={p} className="score-part" title={`${PART_LABEL[p]}: ${v} of ${PART_MAX[p]}`}>
+            <span className="score-part-label">
+              {PART_LABEL[p]}
+              <b>
+                {v}/{PART_MAX[p]}
+              </b>
+            </span>
+            <span className="score-part-bar">
+              <i style={{ width: `${Math.min(100, (v / PART_MAX[p]) * 100)}%` }} />
+            </span>
+          </div>
+        );
+      })}
+      {score.penalty > 0 && <span className="score-penalty">−{score.penalty} penalty</span>}
+    </div>
+  );
+}
+
+// The reasons behind a job's score: deal-breakers and concerns first, then
+// the strongest positives. A few chips until clicked.
 function WhyRow({ score, expanded, onToggle }: { score: JobScore; expanded: boolean; onToggle: () => void }) {
   if (!score.reasons.length) return null;
   const shown = expanded ? score.reasons : score.reasons.slice(0, 4);
@@ -1031,6 +1070,7 @@ function WhyRow({ score, expanded, onToggle }: { score: JobScore; expanded: bool
     <div className="why-row">
       {shown.map((r, i) => (
         <span key={i} className={`why why--${r.kind}`}>
+          {r.kind === "block" && <b>Deal-breaker</b>}
           {r.points ? <strong>{r.points > 0 ? `+${r.points}` : r.points}</strong> : null}
           {r.text}
         </span>
@@ -1117,23 +1157,12 @@ function JobCard({
 
   return (
     <article
-      className={`job${isLive ? " job--live" : ""}${unopened ? " job--unopened" : ""}`}
+      className={`job${isLive ? " job--live" : ""}${unopened ? " job--unopened" : ""}${score ? ` job--${score.tier}` : ""}`}
       style={{ animationDelay: isLive ? undefined : `${delay}ms` }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         {unopened && <span className="unread-dot" title="You haven’t opened this job yet" />}
-        {score && (
-          <button
-            type="button"
-            className={`verdict verdict--${score.verdict}`}
-            onClick={() => setWhy((w) => !w)}
-            title="Why this list? Click to see every reason"
-          >
-            {VERDICT_ICON[score.verdict]}
-            {VERDICT_LABEL[score.verdict]}
-            {score.verdict !== "kill" && <span className="verdict-score">{score.score}</span>}
-          </button>
-        )}
+        {score && <ScoreBadge score={score} onClick={() => setWhy((w) => !w)} />}
         <span className={`time-chip${fresh ? " time-chip--fresh" : ""}`}>
           <Clock size={13} /> Posted {ago(job.published_at, now)}
         </span>
@@ -1188,6 +1217,7 @@ function JobCard({
         )}
       </div>
 
+      {score && <ScoreParts score={score} />}
       {score && <WhyRow score={score} expanded={why} onToggle={() => setWhy((w) => !w)} />}
 
       {description && (

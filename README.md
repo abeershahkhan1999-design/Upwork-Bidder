@@ -119,11 +119,13 @@ on its own page.
   `ingest_job_details()` — hire rate, invites, interviews, "independent /
   individuals only", preferred freelancer locations, open or closed. Adds
   `scout_rules.scoring` (only the values changed on the Rules page). The feed
-  scores every job in the browser with `src/lib/scoring.ts` (the team's
-  Kill / Watch / Post / Strong post rules doc; the bidding profile is
-  US-based, so a US-only client is a plus and location never kills a job)
-  and lists them in the **Must do**, **Post**, **Watch** and **Killed** tabs,
-  best score first. Run after `searches.sql`.
+  scores every job 0–100 in the browser with `src/lib/scoring.ts` (fit,
+  budget, client and timing parts, minus penalties; a deal-breaker caps the
+  score at 15). The bidding profile is US-based, so a US-only client is a
+  plus and location never counts against a job. The score alone picks the
+  label: **Must do** (70+), **Maybe** — check before doing (45–69), or
+  **Not sure**; each has its own tab, best score first. Run after
+  `searches.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,
