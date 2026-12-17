@@ -83,6 +83,7 @@ export interface ScoringRules {
   // Fit
   healthcare_keywords: string[];
   automation_keywords: string[];
+  ai_keywords: string[];
   voice_keywords: string[];
   stack_keywords: string[];
   proven_keywords: string[];
@@ -124,11 +125,17 @@ export const DEFAULT_SCORING: ScoringRules = {
     "telemedicine", "hospital", "pharmacy", "dental", "therapy",
   ],
   automation_keywords: ["n8n", "make.com", "zapier", "integromat", "automation", "automate", "workflow automation"],
+  // Specific AI build work (a bare "AI" would also match AI art, video and writing jobs).
+  ai_keywords: [
+    "ai agent", "agentic", "rag", "retrieval augmented generation", "llm", "large language model", "langchain",
+    "langgraph", "openai", "gpt", "chatgpt", "claude", "anthropic", "mcp", "model context protocol", "vector database",
+    "vector search", "pgvector", "pinecone", "embedding", "ai integration", "ai chatbot", "machine learning",
+  ],
   voice_keywords: [
     "vapi", "twilio", "elevenlabs", "whisper", "voice agent", "voice ai", "ivr", "retell",
     "speech-to-text", "text-to-speech",
   ],
-  stack_keywords: ["WordPress", "WooCommerce", "Shopify", "React", "Next.js", "Node.js"],
+  stack_keywords: ["WordPress", "WooCommerce", "Shopify", "React", "Next.js", "Node.js", "Python"],
   proven_keywords: [
     "api integration", "booking system", "membership", "woocommerce customization", "shopify automation",
   ],
@@ -155,7 +162,7 @@ const NUMBER_KEYS = [
 
 const LIST_KEYS = [
   "small_scope_phrases", "no_agency_phrases", "preferred_countries", "us_based_phrases", "healthcare_keywords",
-  "automation_keywords", "voice_keywords", "stack_keywords", "proven_keywords", "business_impact_keywords",
+  "automation_keywords", "ai_keywords", "voice_keywords", "stack_keywords", "proven_keywords", "business_impact_keywords",
   "long_term_keywords",
 ] as const satisfies readonly (keyof ScoringRules)[];
 
@@ -216,6 +223,7 @@ export function makeScorer(rules: ScoringRules) {
     noAgency: phraseFinder(rules.no_agency_phrases),
     healthcare: phraseFinder(rules.healthcare_keywords),
     automation: phraseFinder(rules.automation_keywords),
+    ai: phraseFinder(rules.ai_keywords),
     voice: phraseFinder(rules.voice_keywords),
     stack: phraseFinder(rules.stack_keywords),
     proven: phraseFinder(rules.proven_keywords),
@@ -279,6 +287,7 @@ export function makeScorer(rules: ScoringRules) {
     const industries: [string, string[]][] = [
       ["Healthcare", find.healthcare(text)],
       ["Automation", find.automation(text)],
+      ["AI", find.ai(text)],
       ["Voice", find.voice(text)],
     ];
     let firstIndustry = true;

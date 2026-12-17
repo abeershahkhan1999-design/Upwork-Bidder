@@ -29,7 +29,7 @@ const TIER_ICON: Record<Tier, React.ReactNode> = {
 const PARTS: [Part, string][] = [
   [
     "fit",
-    "Healthcare, automation or voice work (+20, each extra +5) · work we have built before (+15) · our stack (2+ = +12, 1 = +6) · client wants US-based talent (+10) · business impact (+4)",
+    "Healthcare, automation, AI or voice work (+20, each extra +5) · work we have built before (+15) · our stack (2+ = +12, 1 = +6) · client wants US-based talent (+10) · business impact (+4)",
   ],
   [
     "budget",
@@ -226,13 +226,15 @@ export function ScoringEditor({ scoring, canEdit }: { scoring: ScoringRules; can
       <div className="panel rise" style={{ animationDelay: "220ms" }}>
         <div className="panel-title">Fit and priority</div>
         <p className="panel-sub">
-          Words found in the job title, description or skills (plurals count). Healthcare, automation, voice, our stack
+          Words found in the job title, description or skills (plurals count). Healthcare, automation, AI, voice, our stack
           and past projects carry the most weight.
         </p>
         <div className="list-label">Healthcare (+20 first match, +5 each extra)</div>
         <PillInput {...list("healthcare_keywords")} placeholder="Add a word" />
         <div className="list-label">Automation (+20 first match, +5 each extra)</div>
         <PillInput {...list("automation_keywords")} placeholder="Add a word" />
+        <div className="list-label">AI build work (+20 first match, +5 each extra)</div>
+        <PillInput {...list("ai_keywords")} placeholder="Add a word, e.g. LlamaIndex" />
         <div className="list-label">Voice (+20 first match, +5 each extra)</div>
         <PillInput {...list("voice_keywords")} placeholder="Add a word" />
         <div className="list-label">Work we have built before (+15, title or description)</div>
