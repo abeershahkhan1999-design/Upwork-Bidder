@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyNewJobs } from "@/lib/notify";
 import { parseConnectorJob, searchUpworkJobs, type ScoutJobInsert } from "@/lib/upwork";
 
-export const MAX_ACTIVE_SEARCHES = 10;
+export const MAX_ACTIVE_SEARCHES = 16;
 
 export interface ScoutRunResult {
   searchesRun: number;

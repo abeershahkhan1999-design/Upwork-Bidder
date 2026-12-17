@@ -37,6 +37,8 @@ export type ScoutSearchRow = {
   verified_payment_only: boolean;
   /** Client location filter sent to Upwork, e.g. "United States". Null = anywhere. */
   client_location: string | null;
+  /** Upwork category the search is limited to, e.g. "Web, Mobile & Software Dev". Null = all. */
+  category: string | null;
   /** "search" is run by the sync; "pasted" is the tag on jobs pasted by link. */
   kind: "search" | "pasted";
   active: boolean;

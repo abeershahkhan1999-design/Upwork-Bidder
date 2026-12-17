@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
 import type { ScoutSearchRow } from "@/lib/database.types";
 import { CLIENT_LOCATIONS } from "@/lib/client-locations";
+import { SEARCH_CATEGORIES } from "@/lib/search-categories";
 import {
   deleteScoutSearch,
   saveScoutSearch,
@@ -25,6 +26,7 @@ function summary(s: ScoutSearchRow) {
   if (s.min_hourly_rate) parts.push(`≥ $${s.min_hourly_rate}/hr`);
   if (s.max_proposals != null) parts.push(`under ${s.max_proposals} proposals`);
   if (s.verified_payment_only) parts.push("verified payment");
+  if (s.category) parts.push(`in ${s.category}`);
   if (s.client_location) parts.push(`clients in ${s.client_location}`);
   if (s.exclude_terms) parts.push(`not: ${s.exclude_terms}`);
   return parts.join(" · ");
@@ -217,6 +219,7 @@ function SearchDialog({
     max_proposals: search?.max_proposals?.toString() ?? "",
     verified_payment_only: search?.verified_payment_only ?? false,
     client_location: search?.client_location ?? "",
+    category: search?.category ?? "",
     active: search?.active ?? true,
   });
 
@@ -241,6 +244,7 @@ function SearchDialog({
       max_proposals: toNum(form.max_proposals),
       verified_payment_only: form.verified_payment_only,
       client_location: form.client_location,
+      category: form.category,
       active: form.active,
     };
     startTransition(async () => {
@@ -330,6 +334,21 @@ function SearchDialog({
           <div>
             <label className="field-label">Max proposals so far</label>
             <input className="input" inputMode="numeric" value={form.max_proposals} onChange={(e) => set("max_proposals", e.target.value)} placeholder="20" />
+          </div>
+        </div>
+        <div>
+          <label className="field-label">Upwork category</label>
+          <select className="select" value={form.category} onChange={(e) => set("category", e.target.value)}>
+            <option value="">All categories</option>
+            {SEARCH_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <div style={{ fontSize: 12, color: "var(--color-neutral-500)", marginTop: 4 }}>
+            “Web, Mobile &amp; Software Dev” keeps the results to development jobs; broad keywords alone also bring back
+            sales and admin posts.
           </div>
         </div>
         <div>

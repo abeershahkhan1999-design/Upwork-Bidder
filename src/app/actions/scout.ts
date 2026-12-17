@@ -7,6 +7,7 @@ import { disconnectUpwork as disconnect } from "@/lib/upwork";
 import { MAX_ACTIVE_SEARCHES, runScout } from "@/lib/scout";
 import type { ScoutExperience, ScoutJobType } from "@/lib/database.types";
 import { CLIENT_LOCATIONS } from "@/lib/client-locations";
+import { SEARCH_CATEGORIES } from "@/lib/search-categories";
 
 export interface ScoutSearchInput {
   id?: string;
@@ -21,6 +22,7 @@ export interface ScoutSearchInput {
   max_proposals: number | null;
   verified_payment_only: boolean;
   client_location: string;
+  category: string;
   active: boolean;
 }
 
@@ -54,6 +56,10 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
   if (clientLocation && !(CLIENT_LOCATIONS as readonly string[]).includes(clientLocation)) {
     throw new Error("Pick a client location from the list.");
   }
+  const category = input.category.trim();
+  if (category && !(SEARCH_CATEGORIES as readonly string[]).includes(category)) {
+    throw new Error("Pick a category from the list.");
+  }
   if (!JOB_TYPES.includes(input.job_type) || !LEVELS.includes(input.experience_level)) {
     throw new Error("Invalid filter value.");
   }
@@ -79,6 +85,7 @@ export async function saveScoutSearch(input: ScoutSearchInput) {
     max_proposals: positiveIntOrNull(input.max_proposals),
     verified_payment_only: input.verified_payment_only,
     client_location: clientLocation || null,
+    category: category || null,
     active: input.active,
   };
 

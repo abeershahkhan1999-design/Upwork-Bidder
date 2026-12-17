@@ -135,6 +135,10 @@ on its own page.
   job with `find_jobs` "get" (read-only) and saves it with
   `ingest_pasted_jobs()`, tagged **Pasted links** and scored like any other
   job. Run after `scoring.sql`.
+- `supabase/categories.sql` — an **Upwork category** filter for saved
+  searches (e.g. "Web, Mobile & Software Dev"), which cuts the sales and admin
+  jobs a broad keyword search brings back, and room for 16 active searches.
+  Run after `pasted.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,
