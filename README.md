@@ -139,6 +139,11 @@ on its own page.
   searches (e.g. "Web, Mobile & Software Dev"), which cuts the sales and admin
   jobs a broad keyword search brings back, and room for 16 active searches.
   Run after `pasted.sql`.
+- `supabase/fast-sync.sql` — a faster sync: `ingest_connector_jobs()` builds
+  the job link from the id when none is sent, and `scout_sync_plan()` lists the
+  blocked client countries (`skip_countries`, as names and Upwork codes) so the
+  sync drops those jobs before sending them. Smaller payloads, same results.
+  Run after `categories.sql`.
 - `src/app/api/scout/ingest` — the same import over HTTP (Bearer
   `CRON_SECRET`), for pushing jobs from anywhere else.
 - `src/lib/upwork.ts`, `src/lib/scout.ts`, `src/app/api/scout/poll`,
